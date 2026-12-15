@@ -13,6 +13,8 @@ const state = {
     settings: store.get('settings', { provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
     sheet: null,
+    sheetTable: null,
+    sheetDirty: false,
     rows: store.get('rows', []),
     profile: store.get('profile', {}),
     persona: store.get('persona', { name: 'كلهم', avatar: '' }),
@@ -669,6 +671,66 @@ function cycleText() {
 const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
 function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
 
+// ---------- الكتابة في الملف: معاينة، تأكيد، وبعدها تنزيل ----------
+const COLUMN_WORDS = {
+    'التاريخ': ['تاريخ', 'التاريخ', 'date'],
+    'العنبر': ['عنبر', 'العنبر', 'بيت', 'house'],
+    'النافق': ['نافق', 'نفوق', 'dead', 'mortality'],
+    'العلف': ['علف', 'feed'],
+    'الوزن': ['وزن', 'weight'],
+    'المصروف': ['مصروف', 'مصاريف', 'expense', 'cost']
+};
+function findColumn(headers, field, house) {
+    const f = String(field || '').toLowerCase();
+    for (let i = 0; i < headers.length; i++) {
+        const h = String(headers[i] || '');
+        const words = COLUMN_WORDS[h] || [];
+        if (words.some((w) => h.includes(w)) && (f.includes(String(field).toLowerCase()) || words.some((w) => f.includes(w.toLowerCase())))) return i;
+    }
+    for (let i = 0; i < headers.length; i++) {
+        const h = String(headers[i] || '');
+        const words = COLUMN_WORDS[h] || [];
+        if (words.some((w) => f.includes(w.toLowerCase()) || w.toLowerCase().includes(f))) return i;
+    }
+    return -1;
+}
+function buildRowPreview(v) {
+    const table = state.sheetTable;
+    if (!table) return null;
+    const values = [];
+    const dateIdx = table.headers.findIndex((h) => /تاريخ|date/i.test(String(h)));
+    const houseIdx = v.house ? findColumn(table.headers, 'العنبر') : -1;
+    const fieldIdx = findColumn(table.headers, fieldLabel(v.field));
+    const row = new Array(table.headers.length).fill('');
+    if (dateIdx >= 0) row[dateIdx] = new Date().toISOString().slice(0, 10);
+    if (houseIdx >= 0 && v.house) row[houseIdx] = String(v.house);
+    if (fieldIdx >= 0) row[fieldIdx] = String(v.amount);
+    for (let i = 0; i < table.headers.length; i++) values.push(`${table.headers[i] || 'عمود ' + (i + 1)} = ${row[i] === '' ? '—' : row[i]}`);
+    return { row, values, mapped: fieldIdx >= 0, fieldIdx };
+}
+function commitSheetRow(row) {
+    if (!state.sheetTable) return false;
+    state.sheetTable.rows.push(row);
+    state.sheetDirty = true;
+    const btn = $('#sheetDownload');
+    if (btn) btn.hidden = false;
+    return true;
+}
+function downloadSheetCsv() {
+    if (!state.sheetTable) return;
+    const esc = (x) => {
+        const s = String(x ?? '');
+        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const lines = [state.sheetTable.headers.map(esc).join(',')].concat(state.sheetTable.rows.map((r) => r.map(esc).join(',')));
+    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = (state.sheetTable.name || 'sheet').replace(/\.(xlsx|xlsm|csv)$/i, '') + '-updated.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
 // ---------- الذكريات: بتفضل بعد ما يقفل التطبيق، وبيشوفها ويمسحها ----------
 function addMemories(list) {
     if (!Array.isArray(list) || !list.length) return 0;
@@ -763,7 +825,15 @@ async function handleText(text, { spoke = false } = {}) {
         if (res.memories && res.memories.length) addMemories(res.memories);
         if (res.intent === 'log') {
             const v = res.values;
-            const card = bubble(`هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\nمش هكتب حاجة غير لما تأكد.`);
+            const preview = buildRowPreview(v);
+            let head = `هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`;
+            if (preview) {
+                head += `\n\nفي ملف «${state.sheetTable.name}» ورقة «${state.sheetTable.sheet}»:\n` + preview.values.join('\n');
+                if (!preview.mapped) head += '\n\n(مفيش عمود واضح للحاجة دي — راجع الصف قبل التأكيد)';
+            } else {
+                head += '\n\nمفيش ملف مفتوح. لو عايز يتكتب في شيت، افتح الإعدادات واختار الملف.';
+            }
+            const card = bubble(head + '\n\nمش هكتب حاجة غير لما تأكد.');
             const row = document.createElement('div');
             row.className = 'row';
             const ok = document.createElement('button');
@@ -775,7 +845,10 @@ async function handleText(text, { spoke = false } = {}) {
             ok.onclick = () => {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
-                card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\n\n${cycleText()}`;
+                const wrote = preview ? commitSheetRow(preview.row) : false;
+                card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`
+                    + (wrote ? `\nواتضاف صف في «${state.sheetTable.name}». اضغط «نزّل الملف بعد التسجيل».` : '')
+                    + `\n\n${cycleText()}`;
                 rememberDone(`كلهم سجّل معايا: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`);
                 row.remove();
             };
@@ -971,6 +1044,7 @@ $('#save').onclick = () => {
     $('#settings').hidden = true;
     status('اتحفظ على التليفون.');
 };
+$('#sheetDownload').onclick = () => downloadSheetCsv();
 $('#sheet').onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -980,6 +1054,8 @@ $('#sheet').onchange = async (e) => {
         const res = await readSpreadsheet({ name: file.name, bytes });
         const t = res.tables[0];
         state.sheet = { name: file.name, rows: t.rows.length, headers: t.headers, sheet: t.name };
+        state.sheetTable = { name: file.name, sheet: t.name, headers: t.headers, rows: t.rows.map((r) => [...r]) };
+        state.sheetDirty = false;
         $('#sheetinfo').textContent = `${file.name}: ورقة «${t.name}»، ${t.rows.length} صف، ${t.headers.length} عمود.`;
     } catch (err) {
         $('#sheetinfo').textContent = 'مقدرتش أقرا الملف: ' + (err.message || err);
@@ -1012,4 +1088,4 @@ paintVoice();
 finishKadoConnect();
 paintSpeech();
 setTimeout(() => { prepareSpeech(); }, 1200);
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech, startCall, stopCall, addMemories, paintMemories, setReminder };
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech, startCall, stopCall, addMemories, paintMemories, setReminder, buildRowPreview, downloadSheetCsv };
