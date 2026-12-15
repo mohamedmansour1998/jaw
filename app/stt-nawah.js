@@ -137,13 +137,52 @@ function detokenize(ids, idToToken) {
 }
 
 // بيحمّل النموذج مرة واحدة ويفضل في الذاكرة. baseUrl = مكان ملفات onnx.
-export async function loadNawah({ ort, baseUrl = './models/nawah/', config } = {}) {
+// تحميل ملف النموذج مع نسبة تقدّم، عشان اللي مستني على نت بطيء يشوف إنه بيمشي
+async function fetchWithProgress(url, onProgress, label) {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('النموذج مش راضي ينزّل (' + res.status + ')');
+    const total = Number(res.headers.get('content-length') || 0);
+    if (!res.body || !total || typeof res.body.getReader !== 'function') {
+        const buf = new Uint8Array(await res.arrayBuffer());
+        if (onProgress) onProgress({ label, got: buf.length, total: buf.length });
+        return buf;
+    }
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+        if (onProgress) onProgress({ label, got, total });
+    }
+    const out = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.length; }
+    return out;
+}
+
+export async function loadNawah({ ort, baseUrl = './models/nawah/', config, onProgress } = {}) {
     const cfg = config || (await (await fetch(baseUrl + 'config.json')).json());
     const t0 = Date.now();
+    const totals = { got: 0, total: 0 };
+    const files = [
+        ['encoder', 'encoder.int8.onnx'],
+        ['decoder', 'decoder.onnx'],
+        ['joiner', 'joiner.onnx']
+    ];
+    const bytes = {};
+    await Promise.all(files.map(async ([label, file]) => {
+        bytes[label] = await fetchWithProgress(baseUrl + file, (e) => {
+            totals.total = Math.max(totals.total, 0);
+            if (onProgress) onProgress({ ...e, got: e.got, total: e.total });
+        }, label);
+    }));
     const [encoder, decoder, joiner] = await Promise.all([
-        ort.InferenceSession.create(baseUrl + 'encoder.int8.onnx'),
-        ort.InferenceSession.create(baseUrl + 'decoder.onnx'),
-        ort.InferenceSession.create(baseUrl + 'joiner.onnx')
+        ort.InferenceSession.create(bytes.encoder),
+        ort.InferenceSession.create(bytes.decoder),
+        ort.InferenceSession.create(bytes.joiner)
     ]);
     const loadMs = Date.now() - t0;
     const blank = cfg.blank_id ?? 0;

@@ -17,6 +17,7 @@ header{background:var(--card);border-bottom:1px solid var(--line);padding:8px 14
 #who{flex:1;min-width:0}
 #who b{display:block;font-size:19px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #who span{font-size:13px;color:var(--mute)}
+#share{border:1px solid var(--line);background:transparent;border-radius:12px;width:46px;height:46px;display:flex;align-items:center;justify-content:center}
 #speakToggle{border:1px solid var(--line);background:transparent;border-radius:12px;width:46px;height:46px;display:flex;align-items:center;justify-content:center}
 #speakToggle .off-ic{display:none}
 #speakToggle.off .on-ic{display:none}
@@ -57,6 +58,9 @@ a{color:var(--acc)}
   <button id="whoBtn" aria-label="الإعدادات والشخصية">
     <img id="avatar" alt="">
     <div id="who"><b id="botname">جو</b><span id="tagline">اتكلم معايا بصوتك</span></div>
+  </button>
+  <button id="share" aria-label="شارك اللي عملته" title="شارك" hidden>
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2f6f4f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15.5V3.5M8 7l4-3.5L16 7"/><path d="M5 13.5v6h14v-6"/></svg>
   </button>
   <button id="speakToggle" aria-label="الصوت" title="الصوت">
     <svg class="on-ic" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#2f6f4f" stroke-width="1.8" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>

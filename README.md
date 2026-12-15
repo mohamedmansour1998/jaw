@@ -43,6 +43,8 @@
 
 أول تشغيل بينزّل نموذج الكلام (حوالي 69 ميجا) من مستودع صاحبه على Hugging Face، وبيتحفظ بعد كده.
 
+**أول دقيقة:** الصفحة بتفتح على الشات علطول، مفيش تسجيل ولا حاجة قبل أول فايدة. اضغط الزر الكبير وقول «سجل مصروف 200»: هيفهمك ويعرض عليك السجل ويستنى تأكيدك، وبعدها بيظهر زر مشاركة للملخص. ده كله من غير مفتاح ومن غير أي حساب. المفتاح بيتطلب بس لما تعوز ردود أذكى وبحث وكاميرا.
+
 **الصور:** صورة الكاميرا بتتصغّر على التليفون قبل ما تتبعت، وبتروح للمزوّد بس. الموديل بيقراها ويجاوب بس، ومبيكتبش حاجة من نفسه: أي تسجيل بيتعرض عليك وبيستنى تأكيدك. من غير مفتاح، زر الكاميرا مبيشتغلش، والتطبيق بيقولك كده.
 
 **الخصوصية بصراحة:** الصوت بيتحوّل لنص على التليفون، والصوت نفسه مش بيتبعت لأي مكان. لكن النص بيروح للمزوّد اللي تختاره عشان يفهم الطلب. في الطبقة المجانية من جوجل، جوجل بتستخدم المحتوى لتحسين منتجاتها (ده مكتوب في صفحة أسعارهم). لو ده مش مناسب، غيّر المزوّد من الإعدادات، أو استخدم التطبيق من غير مفتاح: هيفهم بالمحلي ويسجّل، بس من غير ردود كلامية ولا بحث.
@@ -93,7 +95,7 @@ phone/app/                تطبيق الموبايل: صفحة + كلام عل�
 Jaw (جو) is a personal assistant that speaks Egyptian Arabic, for Windows and Android. It starts blank for every user and learns that person: their name, their work, their files. Nothing about any user is baked into the code or the defaults.
 
 - **Mansour** is the Windows app: it reads spreadsheets from folders you allow, appends rows to the right sheet and column with a backup and a post-write verification, reads WhatsApp and drafts replies (it never sends without an explicit approval of that exact draft), and runs timed tasks (a task missed while the machine was off is logged as missed, never run late).
-- **Jaw** is the phone app: a page you add to your home screen. The screen is two buttons, one large talk button and a camera button, and replies are read aloud, so nothing important depends on reading or typing. Arabic speech is transcribed on the device, understanding and replies come from a hosted model you choose (the camera sends a photo for the model to look at), and anything that gets written waits for your confirmation. You pick the assistant's name and its picture from your phone's photos.
+- **Jaw** is the phone app: a page you add to your home screen. The screen is two buttons, one large talk button and a camera button, and replies are read aloud, so nothing important depends on reading or typing. Arabic speech is transcribed on the device, understanding and replies come from a hosted model you choose (the camera sends a photo for the model to look at), and anything that gets written waits for your confirmation. You pick the assistant's name and its picture from your phone's photos. It opens straight into the chat with no sign-up: press the big button, say what you want, confirm the record it shows back, and a share button appears so you can show someone what it did.
 
 Phone app: https://mohamedmansour1998.github.io/jaw/app/
 

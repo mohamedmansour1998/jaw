@@ -16,6 +16,7 @@ const state = {
     profile: store.get('profile', {}),
     persona: store.get('persona', { name: 'جو', avatar: '' }),
     voice: store.get('voice', true),
+    lastDone: '',
     recorder: null,
     chunks: [],
     stt: null,
@@ -58,6 +59,30 @@ function speak(text) {
         u.pitch = 1;
         speechSynthesis.speak(u);
     } catch {}
+}
+
+// ---------- لحظة قابلة للمشاركة: اللي المساعد عمله، بضغطة واحدة ----------
+const SHARE_LINK = 'https://mohamedmansour1998.github.io/jaw/app/';
+function rememberDone(text) {
+    state.lastDone = String(text || '').trim().slice(0, 300);
+    $('#share').hidden = !state.lastDone;
+}
+async function shareLast() {
+    if (!state.lastDone) return;
+    const text = `${state.lastDone}\n\nجرّب جو (مجاني): ${SHARE_LINK}`;
+    try {
+        if (navigator.share) {
+            await navigator.share({ title: 'جو', text });
+            status('اتشاركت.');
+            return;
+        }
+        await navigator.clipboard.writeText(text);
+        status('اتنسخ. الصقه في أي مكان.');
+        speak('اتنسخ. الصقه في أي مكان.');
+    } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        status('مقدرتش أشارك: ' + (e.message || e), true);
+    }
 }
 
 function status(t, isErr) {
@@ -161,6 +186,7 @@ async function lookAtPhoto(file) {
             images: [{ mime: img.mime, data: img.data }]
         });
         bubble(res.text.trim());
+        rememberDone(`جو بص على صورة وقال: ${res.text.trim().slice(0, 160)}`);
         status('');
     } catch (e) {
         const msg = e && e.kind === 'no-key' ? 'محتاج مفتاح.' : (e.message || 'مقدرتش أشوف الصورة.');
@@ -234,7 +260,24 @@ async function ensureStt() {
     ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
     ort.env.wasm.numThreads = 1;
     const base = new URLSearchParams(location.search).get('model') || 'https://huggingface.co/oddadmix/Nawah-ASR-60M-Max-Arabic-ONNX/resolve/main/';
-    state.stt = await loadNawah({ ort, baseUrl: base });
+    const totals = {};
+    const paint = () => {
+        const labels = Object.keys(totals);
+        const got = labels.reduce((a, k) => a + totals[k].got, 0);
+        const total = labels.reduce((a, k) => a + totals[k].total, 0);
+        const pct = total ? Math.min(99, Math.round((got / total) * 100)) : null;
+        status(pct === null ? 'بجهز السمع…' : `بجهز السمع… ${pct}%`);
+    };
+    state.stt = await loadNawah({
+        ort,
+        baseUrl: base,
+        onProgress: (e) => {
+            totals[e.label] = { got: e.got, total: e.total };
+            paint();
+        }
+    });
+    status('');
+    speak('جاهز. اتكلم.');
     return state.stt;
 }
 
@@ -300,6 +343,7 @@ async function handleText(text, { spoke = false } = {}) {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
                 card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\n\n${cycleText()}`;
+                rememberDone(`جو سجّل معايا: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`);
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
@@ -438,6 +482,7 @@ $('#botNameInput').oninput = (e) => {
     store.set('persona', state.persona);
     paintPersona();
 };
+$('#share').onclick = shareLast;
 $('#whoBtn').onclick = () => { paintSettings(); $('#settings').hidden = false; };
 $('#close').onclick = () => { $('#settings').hidden = true; };
 $('#save').onclick = () => {
@@ -484,4 +529,4 @@ if (!state.persona.avatar) {
 paintSettings();
 paintPersona();
 paintVoice();
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak };
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone };
