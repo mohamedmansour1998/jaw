@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=50';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=50';
-import { readSpreadsheet } from './sheet/index.js?v=50';
-import { buildXlsx } from './sheet/write.js?v=50';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=51';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=51';
+import { readSpreadsheet } from './sheet/index.js?v=51';
+import { buildXlsx } from './sheet/write.js?v=51';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -24,6 +24,7 @@ const state = {
     speech: { phase: 'idle', pct: 0, sizeMB: 0 },
     memories: store.get('memories', []),
     history: store.get('history', []),
+    heard: store.get('heard', []),
     lastFallback: '',
     reminders: [],
     lastDone: '',
@@ -692,6 +693,15 @@ async function ensureStt() {
 
 // ---------- صورة الدورة من سجل التطبيق + الملف اللي اتقرا ----------
 // ملخص اللي التطبيق اتعلمه عن المستخدم وملفاته. مفيش أي افتراض مسبق عن شغله.
+function factsBlock() {
+    const lines = [];
+    if (state.memories && state.memories.length) lines.push('حاجات قالها عن نفسه: ' + state.memories.slice(-12).join(' | '));
+    const heard = (state.heard || []).slice(-10);
+    if (heard.length) lines.push('أرقام قالها في المحادثة (لسه ما اتسجلتش في ملف): ' + heard.map((h) => `${h.when}: ${h.what}`).join(' | '));
+    const logged = (state.rows || []).slice(-10);
+    if (logged.length) lines.push('اللي اتسجل فعلاً: ' + logged.map((r) => `${fieldPhrase(r.field, r.house)} = ${r.amount}`).join(' | '));
+    return lines.join('\n');
+}
 function cycleText() {
     const byField = new Map();
     for (const r of state.rows) {
@@ -704,6 +714,8 @@ function cycleText() {
     if (state.sheet) parts.push(`آخر ملف اتقرا: «${ltr(state.sheet.name)}»، ورقة «${state.sheet.sheet || ''}»، فيه ${ltr(state.sheet.rows)} صف، والأعمدة: ${state.sheet.headers.join('، ')}`);
     if (byField.size) parts.push('اللي اتسجل من التطبيق:\n' + [...byField.entries()].map(([k, v]) => `• ${v} ${k}`).join('\n'));
     else parts.push('مفيش تسجيلات في التطبيق لسه.');
+    const facts = factsBlock();
+    if (facts) parts.unshift(facts);
     return parts.join('\n\n');
 }
 
@@ -1052,6 +1064,8 @@ async function handleText(text, { spoke = false } = {}) {
             } else {
                 head += '\n\nمفيش ملف مفتوح. لو عايز التسجيل ينزل في ملف إكسل، افتح ملفك من الزرار اللي تحت.';
             }
+            state.heard = (state.heard || []).concat([{ when: 'النهاردة', what: `${v.amount} ${fieldPhrase(v.field, v.house)}` }]).slice(-12);
+            store.set('heard', state.heard);
             const card = bubble(head + '\n\nمش هكتب حاجة غير لما تأكد.');
             const row = document.createElement('div');
             row.className = 'row';
@@ -1143,6 +1157,8 @@ async function handleText(text, { spoke = false } = {}) {
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
+            if (/^\s*مش عارف[.\s]*$/.test(outText)) outText = 'مش معايا المعلومة دي، قولّي أكتر؟';
+            outText = outText.replace(/(مش عارف[،.\s]*){2,}/g, 'مش عارف، ');
             if (/\b(سجلت|حفظت|اتسجل)\b/.test(outText) && res.intent !== 'log') {
                 outText = outText.replace(/\bسجلت\b/g, 'هسجل').replace(/\bحفظت\b/g, 'هفتكر').replace(/\bاتسجل\b/g, 'هيتسجل');
             }
@@ -1227,7 +1243,7 @@ function rememberTurn(userText, replyText) {
     rememberFacts(userText);
     state.history.push({ role: 'user', content: String(userText).slice(0, 500) });
     state.history.push({ role: 'assistant', content: clean });
-    if (state.history.length > 40) state.history = state.history.slice(-40);
+    if (state.history.length > 28) state.history = state.history.slice(-28);
     store.set('history', state.history);
 }
 
