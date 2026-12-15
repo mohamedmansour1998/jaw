@@ -400,7 +400,7 @@ const ENDPOINTS = {
     anthropic: 'https://api.anthropic.com/v1/messages',
     openaiCompatible: 'قاعدة المستخدم'
 };
-const ATTEMPT_MS = 6000;   // أقصى وقت لمحاولة واحدة
+const ATTEMPT_MS = 7000;   // أقصى وقت لمحاولة واحدة
 const STAGGER_MS = 1200;   // بعدها نبدأ اللي بعده بالتوازي
 
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {

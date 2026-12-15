@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=31';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=31';
-import { readSpreadsheet } from './sheet/index.js?v=31';
-import { buildXlsx } from './sheet/write.js?v=31';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=32';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=32';
+import { readSpreadsheet } from './sheet/index.js?v=32';
+import { buildXlsx } from './sheet/write.js?v=32';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -728,6 +728,8 @@ function failureLine(diag) {
     const slow = d.find((x) => x.kind === 'timeout');
     const net = d.find((x) => x.kind === 'network');
     const garbage = d.find((x) => x.kind === 'bad-json' || x.err);
+    const busy = d.find((x) => x.status === 402 || x.status === 429);
+    if (busy) return `مش قادر أرد دلوقتي: الخدمة مشغولة (${busy.status}).`;
     if (refused) return `مش قادر أرد دلوقتي: الخدمة رفضت الطلب (${refused.status}).`;
     if (slow) return 'مش قادر أرد دلوقتي: الخدمة مردتش في الوقت.';
     if (net) return 'مش قادر أرد دلوقتي: مفيش اتصال بالسيرفر.';
