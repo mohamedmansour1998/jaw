@@ -65,8 +65,8 @@ export const PROVIDERS = {
         keyless: true,
         notes: '\u0628\u062f\u0648\u0646 \u062a\u0633\u062c\u064a\u0644\u060c \u0628\u0633 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0643\u0644 45 \u062b\u0627\u0646\u064a\u0629 \u0648\u0645\u0627\u064a\u0629 \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u064a\u0648\u0645 \u0644\u0643\u0644 \u0634\u0628\u0643\u0629.',
         build: ({ system, messages }) => {
-            const req = openaiStyle('https://text.pollinations.ai/openai')({ apiKey: 'none', system, messages });
-            delete req.body.model;
+            // Pollinations بقى بيعتمد على اسم الموديل، و«openai» هو الاسم الشغال
+            const req = openaiStyle('https://text.pollinations.ai/openai')({ apiKey: 'none', model: 'openai', system, messages });
             delete req.body.response_format;
             return req;
         }
@@ -207,7 +207,7 @@ export async function complete({ provider = 'gemini', apiKey, model, baseUrl, sy
     if (!res.ok) {
         const body = await res.text().catch(() => '');
         if (res.status === 401 || res.status === 403) throw new LlmError('bad-key', 'المفتاح مش مقبول. اتأكد منه من الإعدادات.', res.status);
-        if (res.status === 429) throw new LlmError('rate', 'الحد المجاني خلص دلوقتي. جرّب بعد شوية.', res.status);
+        if (res.status === 429 || res.status === 402) throw new LlmError('rate', 'الحد المجاني خلص دلوقتي. جرّب بعد شوية.', res.status);
         throw new LlmError('http', 'الخدمة مش راضية ترد دلوقتي.', res.status);
     }
     const payload = await res.json().catch(() => null);
