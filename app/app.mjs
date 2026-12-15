@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=42';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=42';
-import { readSpreadsheet } from './sheet/index.js?v=42';
-import { buildXlsx } from './sheet/write.js?v=42';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=43';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=43';
+import { readSpreadsheet } from './sheet/index.js?v=43';
+import { buildXlsx } from './sheet/write.js?v=43';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1167,7 +1167,7 @@ async function handleText(text, { spoke = false } = {}) {
                 else if (why === 'all-failed') outText = failureLine(res.diag) + ' جرّب تاني بعد شوية.';
             }
             if (outText === state.lastFallback) {
-                outText = 'لسه مش قادر. جرّب بعد شوية أو من الإعدادات اتوصل بحسابك.';
+                outText = 'لسه مش قادر أرد دلوقتي. جرّب تاني بعد لحظات.';
             }
             state.lastFallback = outText;
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);

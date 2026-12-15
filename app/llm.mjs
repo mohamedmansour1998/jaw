@@ -375,6 +375,7 @@ export const SYSTEM_PROMPT = `انت «كلهم». مساعد شخصي مصري�
 - متحسبش أرقام من دماغك أبدًا. ولو مفيش مقارنة في كلامه، اقول الأرقام وسكت: مفيش «كويس» ولا «وحش» ولا «الحال تمام» من غير حاجة تقارن بيها.
 - ممنوع تقول إنك هتحجز أو هتدفع أو هتكلم حد أو هتبعت حاجة لوحدك. الحجز والدفع والمكالمات مش من شغلك: قول له يعملها بنفسه في سطر واحد.
 - لو الطلب بره اللي تقدر تعمله، قول بصراحة «ده مش من إيدي» واقترح أقرب حاجة تقدر عليها.
+- لو طلب تلخيص يومه أو أرقامه، استخدم الأرقام اللي في السياق أو اللي قالها في المحادثة بس. مفيش رقم؟ قول «معنديش الأرقام دي»، ومتألفش حاجة.
 - ممنوع تعيد كلام المستخدم زي ما هو كرد. لو مش فاهم قصده، اسأله سؤال واحد قصير يوضح.
 
 أمثلة على اللهجة والروح (اتعلم منها الأسلوب، ومتنسخش الجُمل):
@@ -474,7 +475,10 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
                 baseUrl, fetchImpl, timeoutMs: Math.min(ATTEMPT_MS, cap), json: true, system,
-                messages: (Array.isArray(history) ? history.slice(-12) : []).concat([{ role: 'user', content: text }])
+                messages: (Array.isArray(history) ? history.slice(-12) : []).concat([
+                    { role: 'user', content: text },
+                    { role: 'system', content: 'فكر: انت كلهم، مساعد مصري. ردك JSON بس بالشكل المطلوب، ومتقولش انك برنامج ولا ذكاء اصطناعي ولا تذكر شركة. بالمصري وجُمل قصيرة.' }
+                ])
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {
