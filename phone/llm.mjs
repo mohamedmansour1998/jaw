@@ -51,6 +51,47 @@ export const PROVIDERS = {
         notes: 'موديلات مجانية: 20 طلب في الدقيقة و50 في اليوم (1000 في اليوم لو شحنت 10 دولار مرة واحدة).',
         build: openaiStyle('https://openrouter.ai/api/v1/chat/completions')
     },
+    anthropic: {
+        label: 'Anthropic (Claude)',
+        defaultModel: 'claude-haiku-4-5-20251001',
+        keyUrl: 'https://console.anthropic.com/settings/keys',
+        needsCard: false,
+        notes: 'مفيش طبقة مجانية رسمية. حساب جديد بياخد رصيد تجريبي صغير مرة واحدة بعد تأكيد التليفون. البحث بيتحاسب: 10 دولار لكل 1000 بحث + التوكنز.',
+        build({ apiKey, model, system, messages, grounded, json }) {
+            const body = {
+                model,
+                max_tokens: 800,
+                temperature: 0.2,
+                system: json ? system + '\n\nردّ بـJSON صحيح بس.' : system,
+                messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))
+            };
+            if (grounded) body.tools = [{ type: 'web_search_20260209', name: 'web_search' }];
+            return {
+                url: 'https://api.anthropic.com/v1/messages',
+                headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+                body,
+                parse: (j) => {
+                    const blocks = j.content || [];
+                    const text = blocks.filter((b) => b.type === 'text').map((b) => b.text || '').join('');
+                    const sources = [];
+                    for (const b of blocks) {
+                        if (b.type !== 'text' || !Array.isArray(b.citations)) continue;
+                        for (const c of b.citations) if (c && c.url) sources.push({ title: c.title || '', uri: c.url });
+                    }
+                    for (const b of blocks) {
+                        if (b.type !== 'web_search_tool_result' || !Array.isArray(b.content)) continue;
+                        for (const r of b.content) if (r && r.url) sources.push({ title: r.title || '', uri: r.url });
+                    }
+                    const seen = new Set();
+                    return {
+                        text,
+                        sources: sources.filter((s) => (seen.has(s.uri) ? false : seen.add(s.uri))),
+                        usage: { input: j.usage?.input_tokens || 0, output: j.usage?.output_tokens || 0 }
+                    };
+                }
+            };
+        }
+    },
     openaiCompatible: {
         label: 'أي خدمة متوافقة مع OpenAI',
         defaultModel: '',
@@ -199,7 +240,7 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 - لو مالقيتش، قول «مالقيتش معلومة محدثة» وما تخترعش.
 - متحسبش ولا تقارن أرقام من دماغك.`;
     const out = await complete({
-        provider, apiKey, model: model || 'gemini-2.5-flash-lite', baseUrl, fetchImpl, timeoutMs, grounded: true,
+        provider, apiKey, model: model || PROVIDERS[provider]?.defaultModel, baseUrl, fetchImpl, timeoutMs, grounded: true,
         system: system + (context ? '\n\nسياق من ملفاته:\n' + context : ''),
         messages: [{ role: 'user', content: question }]
     });

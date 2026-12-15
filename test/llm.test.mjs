@@ -89,4 +89,28 @@ await assert.rejects(() => askWithSources({ question: 'سعر العلف؟' }), 
 const r500 = async () => ({ ok: false, status: 500, text: async () => 'boom' });
 await assert.rejects(() => complete({ apiKey: 'k', provider: 'groq', system: 's', messages: [{ role: 'user', content: 'x' }], fetchImpl: r500 }), (e) => e.kind === 'http');
 
+// ---------- Claude: مزوّد إضافي بنفس الواجهة ----------
+const claudeOk = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    assert.equal(body.model, 'claude-haiku-4-5-20251001');
+    assert.equal(opts.headers['x-api-key'], 'k');
+    assert.equal(opts.headers['anthropic-version'], '2023-06-01');
+    assert.equal(body.tools[0].type, 'web_search_20260209');
+    return {
+        ok: true, status: 200,
+        json: async () => ({
+            content: [
+                { type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search' },
+                { type: 'web_search_tool_result', content: [{ url: 'https://example.com/a', title: 'مصدر أ' }, { url: 'https://example.com/b', title: 'مصدر ب' }] },
+                { type: 'text', text: 'سعر العلف النهارده 18 جنيه.', citations: [{ url: 'https://example.com/a', title: 'مصدر أ' }] }
+            ],
+            usage: { input_tokens: 1000, output_tokens: 80 }
+        })
+    };
+};
+const c = await askWithSources({ question: 'سعر العلف النهارده؟', apiKey: 'k', provider: 'anthropic', fetchImpl: claudeOk });
+assert.match(c.text, /18 جنيه/);
+assert.equal(c.sources.length, 2, 'مصدرين من غير تكرار');
+assert.equal(c.usage.input, 1000);
+
 console.log('llm.test.mjs: كل الاختبارات نجحت');
