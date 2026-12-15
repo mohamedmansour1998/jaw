@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=29';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=29';
-import { readSpreadsheet } from './sheet/index.js?v=29';
-import { buildXlsx } from './sheet/write.js?v=29';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=30';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=30';
+import { readSpreadsheet } from './sheet/index.js?v=30';
+import { buildXlsx } from './sheet/write.js?v=30';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1123,7 +1123,7 @@ async function handleText(text, { spoke = false } = {}) {
                 if (why === 'no-key') outText = 'الخدمة المجانية مش راضية ترد دلوقتي. الشبكة عندك شغالة والتطبيق شغال، بس الخدمة نفسها مش بترد؛ هرد من اللي فاهمه على الجهاز، وجرّب تاني بعد شوية.';
                 else if (why === 'rate') outText = 'الخدمة المجانية واقفة دلوقتي (حد الاستخدام). جرّب بعد دقيقة، أو اتوصل بحسابك من الإعدادات.';
                 else if (why === 'timeout') outText = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
-                else if (why === 'network' || why === 'error' || why === 'http') outText = 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت وجرّب تاني.';
+                else if (why === 'network' || why === 'error' || why === 'http') outText = 'الخدمة اللي على النت مش راضية ترد دلوقتي. أنا شغال من غيرها، فاسألني تاني بعد شوية أو قولّي حاجة أقدر أعملها على الجهاز.';
                 else if (why === 'bad-json') outText = 'الخدمة ردت برد مش مفهوم. جرّب صياغة تانية.';
             }
             if (outText === state.lastFallback) {
