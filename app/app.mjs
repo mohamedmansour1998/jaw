@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=84';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=84';
-import { readSpreadsheet } from './sheet/index.js?v=84';
-import { buildXlsx } from './sheet/write.js?v=84';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=85';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=85';
+import { readSpreadsheet } from './sheet/index.js?v=85';
+import { buildXlsx } from './sheet/write.js?v=85';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1370,6 +1370,7 @@ async function handleText(text, { spoke = false } = {}) {
         }
         const wantsImage = /(اعملي صورة|اعمل صورة|اعمل لي صورة|اعمليلى صورة|ارسملي|ارسم لى|ارسم لي|ارسم|لوجو|لوغو|ديزاين|صورة ل|صوّر|صور لي|عايز صورة|عاوز صورة)/.test(bare(text));
         if (wantsImage) {
+            stopThinking();
             await imageAnswer(text);
             state.busy = false;
             paintStarters();
