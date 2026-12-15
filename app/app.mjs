@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=89';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=89';
-import { readSpreadsheet } from './sheet/index.js?v=89';
-import { buildXlsx } from './sheet/write.js?v=89';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=90';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=90';
+import { readSpreadsheet } from './sheet/index.js?v=90';
+import { buildXlsx } from './sheet/write.js?v=90';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1785,6 +1785,8 @@ camFile.onchange = async (e) => {
     if (f) await lookAtPhoto(f);
 };
 $('#cam').onclick = () => camFile.click();
+// تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
+$('#edit').onclick = () => { location.href = './photo.html?v=90'; };
 $('#kb').onclick = () => $('#type').focus();
 $('#type').addEventListener('input', () => {
     const has = $('#type').value.trim().length > 0;

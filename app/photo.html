@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>تعديل صورة — كلهم</title>
+<style>
+:root{--acc:#128c7e;--acc2:#075e54;--ink:#111b21;--mute:#667781;--line:#d7e2dd;--bg:#efeae2}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI",Roboto,"Noto Naskh Arabic",Tahoma,sans-serif;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;gap:10px;background:var(--acc2);color:#fff;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top));position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1;font-weight:700}
+header button{background:transparent;border:0;color:#fff;font-size:17px;font-family:inherit;padding:8px 6px}
+#stage{position:relative;background:#20302c;margin:10px;border-radius:14px;overflow:hidden;min-height:220px;display:flex;align-items:center;justify-content:center}
+#view{display:block;max-width:100%;touch-action:none}
+#empty{color:#cfe3dc;font-size:16px;padding:30px 16px;text-align:center;line-height:1.7}
+.pad{padding:0 10px 24px}
+.row{display:flex;gap:8px;margin:8px 0}
+button.big{flex:1;min-height:52px;border-radius:14px;border:1px solid var(--acc);background:#fff;color:var(--acc2);font-size:16px;font-family:inherit;font-weight:600;padding:10px}
+button.big:active{background:#e7f4ef}
+button.solid{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.solid:active{background:#0f7a6e}
+button.warn{background:#fff;color:#8a4b00;border-color:#e0a15a}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}
+.card h2{font-size:15px;margin:0 0 6px;color:var(--acc2)}
+label.sl{display:block;font-size:14px;color:var(--mute);margin:10px 0 2px}
+input[type=range]{width:100%;height:38px}
+input[type=text]{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:17px;font-family:inherit;background:#fff}
+.sw{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
+.sw button{width:44px;height:44px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--acc)}
+.hint{font-size:13px;color:var(--mute);line-height:1.6;margin-top:6px}
+#status{min-height:20px;font-size:14px;color:var(--acc2);padding:0 12px 6px}
+</style>
+</head>
+<body>
+<header>
+  <button id="back" aria-label="رجوع">‹ رجوع</button>
+  <h1>تعديل صورة</h1>
+</header>
+
+<div id="stage">
+  <div id="empty">اختار صورة من تليفونك أو صوّر واحدة، وبعدها قصّها وظبّطها واكتب عليها.</div>
+  <canvas id="view" hidden></canvas>
+</div>
+<div id="status" aria-live="polite"></div>
+
+<div class="pad">
+  <div class="row">
+    <button class="big solid" id="pickBtn">اختار صورة</button>
+    <button class="big" id="shotBtn">صوّر</button>
+  </div>
+
+  <div class="row">
+    <button class="big" id="cropBtn">قص</button>
+    <button class="big" id="rotBtn">لف ٩٠°</button>
+    <button class="big" id="resetBtn">ارجّع زي الأول</button>
+  </div>
+
+  <div class="card">
+    <h2>الضوء والألوان</h2>
+    <label class="sl">الإضاءة <span id="bVal">100</span>%</label>
+    <input type="range" id="bright" min="20" max="200" value="100">
+    <label class="sl">التباين <span id="cVal">100</span>%</label>
+    <input type="range" id="contrast" min="20" max="200" value="100">
+    <label class="sl">التشبع <span id="sVal">100</span>%</label>
+    <input type="range" id="satur" min="0" max="200" value="100">
+    <label class="sl">الحدة <span id="shVal">0</span>%</label>
+    <input type="range" id="sharp" min="0" max="100" value="0">
+  </div>
+
+  <div class="card">
+    <h2>كلام على الصورة</h2>
+    <input type="text" id="txt" placeholder="اكتب الكلام هنا" maxlength="120">
+    <label class="sl">حجم الكلام <span id="tVal">8</span>% من طول الصورة</label>
+    <input type="range" id="tsize" min="3" max="20" value="8">
+    <label class="sl">لون الكلام</label>
+    <div class="sw" id="colors"></div>
+    <div class="hint">اسحب الكلام بإصبعك على الصورة يتحرك، وبيتقفل جوه الصورة عشان ما يتقصش.</div>
+  </div>
+
+  <div class="row">
+    <button class="big warn" id="bgBtn">شيل الخلفية</button>
+  </div>
+  <div class="hint" id="bgHint">شيل الخلفية بيحمّل موديل أول مرة (حوالي 30 ميجا) وبيشتغل على تليفونك. أول مرة بياخد نص دقيقة.</div>
+
+  <div class="row">
+    <button class="big solid" id="saveBtn">نزّل الصورة</button>
+    <button class="big" id="shareBtn" hidden>شارك</button>
+  </div>
+  <div class="hint">بيتحفظ JPEG بأعلى دقة عندك. إزالة حاجات من الصورة أو إضافة حاجات عليها بالذكاء الاصطناعي محتاجة موديل بفلوس، فمش موجودة في التطبيق.</div>
+</div>
+
+<input type="file" id="pick" accept="image/*" hidden>
+<input type="file" id="shot" accept="image/*" capture="environment" hidden>
+<script type="module" src="./photo.mjs?v=90"></script>
+</body>
+</html>
