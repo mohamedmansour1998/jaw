@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=13';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=13';
-import { readSpreadsheet } from './sheet/index.js?v=13';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=14';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=14';
+import { readSpreadsheet } from './sheet/index.js?v=14';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -196,7 +196,10 @@ async function finishKadoConnect() {
     const q = new URLSearchParams(location.search);
     const code = q.get('code');
     const state = q.get('state');
-    if (!code) return false;
+    if (!code) {
+        if (q.get('error')) { status('Kado رفض الاتصال: ' + q.get('error'), true); return true; }
+        return false;
+    }
     const saved = JSON.parse(sessionStorage.getItem('kolahm.pkce') || '{}');
     sessionStorage.removeItem('kolahm.pkce');
     history.replaceState(null, '', location.pathname);
@@ -216,8 +219,13 @@ async function finishKadoConnect() {
                 code_verifier: saved.verifier
             })
         });
-        const j = await res.json();
-        if (!j.access_token) throw new Error(j.error_description || j.error || 'مفيش توكن');
+        const raw = await res.text();
+        let j = {};
+        try { j = JSON.parse(raw); } catch {}
+        if (!res.ok || !j.access_token) {
+            const why = j.error_description || j.error || j.message || raw.slice(0, 160) || 'مفيش توكن';
+            throw new Error('(' + res.status + ') ' + why);
+        }
         state.settings = { ...state.settings, provider: 'kado', model: PROVIDERS.kado.defaultModel, key: j.access_token };
         store.set('settings', state.settings);
         paintSettings();
