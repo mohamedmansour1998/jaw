@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=59';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=59';
-import { readSpreadsheet } from './sheet/index.js?v=59';
-import { buildXlsx } from './sheet/write.js?v=59';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=60';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=60';
+import { readSpreadsheet } from './sheet/index.js?v=60';
+import { buildXlsx } from './sheet/write.js?v=60';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1095,6 +1095,36 @@ function fireReminder(r) {
     } catch {}
 }
 
+// ---------- حارس الحقائق: مفيش رقم ولا معلومة عن الشغل مش من كلامه ----------
+// أي رد فيه رقم مش من كلامه أو من اللي التطبيق سجله، أو معلومة عن العنبر/الفراخ
+// ما قالهاش، بيتمنع وبينزل مكانه سطر واحد صادق.
+const FARM_WORDS = /(نافق|نفوق|نفق|موت|مات|علف|وزن|دواء|عنبر|دواجن|فراخ|كتاكيت|بيض|مزرعة|تحصين|تهوية|نفوق)/;
+function factGuard(userText, reply) {
+    const u = bare(userText);
+    const r = bare(reply);
+    const allowed = new Set();
+    const collect = (x) => {
+        const m = String(x || '').match(/\d+(?:[.,]\d+)?/g) || [];
+        for (const n of m) allowed.add(n.replace(',', '.'));
+    };
+    collect(u);
+    for (const h of (state.heard || [])) collect(h.what);
+    for (const row of (state.rows || [])) collect(String(row.amount == null ? '' : row.amount));
+    for (const mem of (state.memories || [])) collect(mem);
+    for (const t of (state.history || [])) if (t && t.role === 'user') collect(t.content);
+    const said = (r.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => x.replace(',', '.'));
+    if (said.some((n) => !allowed.has(n))) {
+        return 'مش هقول رقم مش من كلامك. قولّي الرقم تاني وأنا أستخدمه زي ما هو.';
+    }
+    if (FARM_WORDS.test(r) && !FARM_WORDS.test(u)) {
+        return 'مش هقول حاجة عن شغلك من غير ما تقولها. قولّي الأرقام أو التفاصيل اللي عندك وأنا أرد عليها.';
+    }
+    if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|في شارع)/.test(r)) {
+        return 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
+    }
+    return '';
+}
+
 // ---------- مسودة الرسالة: بتفضل مسودة لحد ما هو يبعت ----------
 function showDraftCard(v0) {
     const v = { ...v0, text: cleanDraft(v0 && v0.text) };
@@ -1281,6 +1311,8 @@ async function handleText(text, { spoke = false } = {}) {
             // الرد لازم يبقى نص: بعض الموديلات بترجع جوه الرد حاجة متداخلة
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
+            const blocked = factGuard(text, outText);
+            if (blocked) outText = blocked;
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
             // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
             const bOut = bare(outText);
