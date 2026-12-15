@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=68';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=68';
-import { readSpreadsheet } from './sheet/index.js?v=68';
-import { buildXlsx } from './sheet/write.js?v=68';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=69';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=69';
+import { readSpreadsheet } from './sheet/index.js?v=69';
+import { buildXlsx } from './sheet/write.js?v=69';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1363,7 +1363,9 @@ async function handleText(text, { spoke = false } = {}) {
                 outText = 'مش هخطط لزيادة النافق. النافق بيتقلل بالتهوية والعلف والتحصين. تحب أراجع معاك أرقام اليوم؟';
             }
             const hasNumber = /\d/.test(bOut);
-            if (deadWord && praise && hasNumber && !wentDown) {
+            // الجملة دي بترد على سؤال عن رقم، مش على أي كلام فيه نافق
+            const asksAboutNumber = /(الرقم|كام|قد ايه|قد إيه|رايك|رأيك|ده كويس|كده كويس|تحسن)/.test(bare(text));
+            if (deadWord && praise && hasNumber && asksAboutNumber && !wentDown) {
                 outText = 'الرقم زاد، ونافق أكتر معناه خسارة أكتر مش تحسن. يستاهل تبص على السبب — تهوية، علف، أو تحصين.';
             }
             if (/^\s*مش عارف[.\s]*$/.test(outText)) outText = 'مش معايا المعلومة دي، قولّي أكتر؟';
