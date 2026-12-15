@@ -237,7 +237,9 @@ export async function complete({ provider = 'gemini', apiKey, model, baseUrl, sy
 // بيرجّع JSON من نص الموديل، ولو فيه كلام حواليه بيشيله
 export function extractJson(text) {
     if (!text) return null;
-    const t = String(text).trim();
+    let t = String(text).trim();
+    // بعض الموديلات بترجّع الـ JSON ملفوف في ```json
+    t = t.replace(/^```(?:json)?/i, '').replace(/```$/,'').trim();
     try { return JSON.parse(t); } catch {}
     const start = t.indexOf('{');
     const end = t.lastIndexOf('}');
@@ -455,6 +457,23 @@ export async function webAnswer({ question, baseUrl, fetchImpl = globalThis.fetc
     } finally {
         if (timer) clearTimeout(timer);
     }
+}
+
+// ---------- مسار الكلام العادي: من غير JSON ولا intent ----------
+export const CHAT_PROMPT = `انت «كلهم»، مساعد مصري على تليفون محمد. اتكلم مصري زي صاحبك، مش زي موظف خدمة عملاء.
+جاوب على اللي هو سأله فعلاً، في جملتين لأربع، وبمعلومة حقيقية. لو سأل عن رأيك، ادّي رأيك وبرّره في سطر. لو طلب ترشيح، ادّي اختيارين أو تلاتة وسبب كل واحد.
+ممنوع تماماً: تقول إن حاجة بره مجالك، أو تتهرب، أو ترد بجملة عامة مفيهاش إجابة، أو ترجّعه لشغله وأرقامه.
+وممنوع تخترع رقم أو سعر أو معلومة عن شغله؛ لو السؤال محتاج رقم حديث قول إنك محتاج تدور عليه.`;
+
+export async function chatReply({ text, history = [], memories = [], facts = '', baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
+    const extra = [];
+    if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));
+    if (facts) extra.push('حقايق من التطبيق (استخدمها لو لها لازمة بس): ' + facts);
+    const system = CHAT_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
+    const msgs = (history || []).slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') }));
+    msgs.push({ role: 'user', content: String(text || '') });
+    const out = await complete({ provider: 'kolahm', baseUrl, system, messages: msgs, fetchImpl, timeoutMs });
+    return String((out && out.text) || '').trim();
 }
 
 // الواجهة الوحيدة اللي التطبيق بيستخدمها.

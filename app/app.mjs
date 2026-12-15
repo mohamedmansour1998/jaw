@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=75';
-import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=75';
-import { readSpreadsheet } from './sheet/index.js?v=75';
-import { buildXlsx } from './sheet/write.js?v=75';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=76';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=76';
+import { readSpreadsheet } from './sheet/index.js?v=76';
+import { buildXlsx } from './sheet/write.js?v=76';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1221,13 +1221,9 @@ async function handleText(text, { spoke = false } = {}) {
     state.pendingDraft = '';
     state.busy = true;
     bubble(text, 'card me');
-    const thinking = bubble('بفكر…', 'card think');
-    const thinkStart = Date.now();
-    const thinkTick = setInterval(() => {
-        const s = Math.round((Date.now() - thinkStart) / 1000);
-        thinking.textContent = s >= 3 ? `بفكر… (${s} ثانية)` : 'بفكر…';
-    }, 1000);
-    const stopThinking = () => { clearInterval(thinkTick); thinking.remove(); };
+    // مفيش فقاعة انتظار: الرد بينزل لوحده أول ما يوصل
+    const thinking = { textContent: '' };
+    const stopThinking = () => {};
     try {
         const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,40})/.exec(text);
         if (named) {
@@ -1300,6 +1296,37 @@ async function handleText(text, { spoke = false } = {}) {
                 state.heard = (state.heard || []).concat(rec.extras).slice(-12);
                 store.set('heard', state.heard);
             }
+        }
+        const structured = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى|اكتب رسالة|اكتب رساله|ابعت|سجل|سجللي|لخصلي|لخص لى|اللي اتسجل|سجلي|اعمل خطة|اعمل خطه|نظملي|نظم لى)/.test(bare(text));
+        if (!structured) {
+            const webNeeded = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bare(text));
+            const deflectRe = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خارج تخصصي|مش تخصصي|خد بالك من نفسك، ولو تحب نحكي|مش هقول حاجة مش من كلامك)/;
+            let outText = '';
+            if (webNeeded) {
+                const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
+                if (w.ok) { outText = w.answer; state.lastSources = w.sources || []; }
+            }
+            if (!outText) {
+                try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
+            }
+            if (outText && deflectRe.test(bare(outText))) {
+                const again = await chatReply({ text: text + '\n(جاوب على السؤال ده نفسه بمعلومة حقيقية، من غير أي تهرب.)', history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 18000 }).catch(function () { return ''; });
+                if (again && !deflectRe.test(bare(again))) outText = again;
+            }
+            const blockedChat = outText ? factGuard(text, outText) : '';
+            if (blockedChat) {
+                const parts2 = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
+                const kept2 = parts2.filter(function (one) { return !factGuard(text, one); });
+                outText = kept2.length ? kept2.join(' ').trim() : '';
+            }
+            stopThinking();
+            if (!outText) outText = 'مش قادر أجيب إجابة على السؤال ده دلوقتي. جرّب تسألني تاني بعد شوية.';
+            bubble(outText);
+            if (state.lastSources && state.lastSources.length) { sourcesBlock(state.lastSources); state.lastSources = []; }
+            rememberTurn(text, outText);
+            state.busy = false;
+            paintStarters();
+            return;
         }
         const askOpts = {
             text,
