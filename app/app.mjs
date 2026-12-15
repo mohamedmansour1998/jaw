@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=61';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=61';
-import { readSpreadsheet } from './sheet/index.js?v=61';
-import { buildXlsx } from './sheet/write.js?v=61';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=62';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=62';
+import { readSpreadsheet } from './sheet/index.js?v=62';
+import { buildXlsx } from './sheet/write.js?v=62';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1305,7 +1305,9 @@ async function handleText(text, { spoke = false } = {}) {
             const when = mins >= 60 ? `${Math.round(mins / 60)} ساعة` : `${mins} دقيقة`;
             bubble(`تمام، هفكرك بعد ${when}: ${r.text}\n(التذكير بيشتغل والتطبيق مفتوح.)`);
         } else if (res.intent === 'ask_cycle') {
-            bubble(cycleText());
+            // بلوك الأرقام بيتعرض لما هو يسأل عن سجله، مش أي سؤال تاني
+            if (/(سجل|سجلي|ارقامي|أرقامي|النهاردة عملت|عندي كام|قولي عملت|اللي اتسجل|الملخص|ملخص اليوم)/.test(text)) bubble(cycleText());
+            else bubble('مش فاهم قصدك بالظبط. قولّي تاني؟');
         } else {
             const intro = res.source === 'local' && state.profile.name && /(?:اسمي|انا اسمي|أنا اسمي|بشتغل|شغلي)/.test(text);
             // لو المستخدم طلب كتابة رسالة والموديل رد بنص الرسالة، نعرضها مسودة تستنى موافقته
