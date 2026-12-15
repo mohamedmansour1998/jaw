@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=57';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=57';
-import { readSpreadsheet } from './sheet/index.js?v=57';
-import { buildXlsx } from './sheet/write.js?v=57';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=58';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=58';
+import { readSpreadsheet } from './sheet/index.js?v=58';
+import { buildXlsx } from './sheet/write.js?v=58';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1290,7 +1290,8 @@ async function handleText(text, { spoke = false } = {}) {
             if (/(نضيف|نزود|نرفع|زياده|زيادة)/.test(bOut) && /(نافق|نفوق|موت)/.test(bOut)) {
                 outText = 'مش هخطط لزيادة النافق. النافق بيتقلل بالتهوية والعلف والتحصين. تحب أراجع معاك أرقام اليوم؟';
             }
-            if (deadWord && praise && !wentDown) {
+            const hasNumber = /\d/.test(bOut);
+            if (deadWord && praise && hasNumber && !wentDown) {
                 outText = 'الرقم زاد، ونافق أكتر معناه خسارة أكتر مش تحسن. يستاهل تبص على السبب — تهوية، علف، أو تحصين.';
             }
             if (/^\s*مش عارف[.\s]*$/.test(outText)) outText = 'مش معايا المعلومة دي، قولّي أكتر؟';
@@ -1311,7 +1312,8 @@ async function handleText(text, { spoke = false } = {}) {
                 outText = 'لسه مش قادر أرد دلوقتي. جرّب تاني بعد لحظات.';
             }
             state.lastFallback = outText;
-            const editOfDraft = draftPending && /(بكره|بكرة|مش النهاردة|خليها|غير|بلاش|لا |مش كده|تعديل)/.test(text);
+            const wantsReminder = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى)/.test(text);
+            const editOfDraft = draftPending && !wantsReminder && /(بكره|بكرة|مش النهاردة|خليها|غير|بلاش|لا |مش كده|تعديل)/.test(text);
             if (!intro && (askedToWrite || editOfDraft)) {
                 if (showDraftCard({ to: '', text: outText })) {
                     rememberTurn(text, 'مسودة رسالة جاهزة، مستنية موافقته.');
