@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=64';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=64';
-import { readSpreadsheet } from './sheet/index.js?v=64';
-import { buildXlsx } from './sheet/write.js?v=64';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=65';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=65';
+import { readSpreadsheet } from './sheet/index.js?v=65';
+import { buildXlsx } from './sheet/write.js?v=65';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1331,7 +1331,12 @@ async function handleText(text, { spoke = false } = {}) {
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             const blocked = factGuard(text, outText);
-            if (blocked) outText = blocked;
+            if (blocked) {
+                // لو كان بيسأل عن خطة، الرد يبقى عن الخطة مش عن رقم
+                outText = /(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)
+                    ? 'مش هحط في الخطة حاجة مش من كلامك. قولّي انت عايز تعمل إيه بكرة وأنا أرتبه.'
+                    : blocked;
+            }
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
             // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
             const bOut = bare(outText);
