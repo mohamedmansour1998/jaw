@@ -3,6 +3,8 @@ const ALLOWED = ['https://mohamedmansour1998.github.io'];
 const DEF_SYS = 'انت «كلهم»، مساعد مصري على تليفون المستخدم. اتكلم بالمصري بس، جُمل قصيرة. متقولش انك ذكاء اصطناعي ولا تذكر جوجل ولا أي شركة. لو مش عارف حاجة قول مش عارف.';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
 const CF_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/openai/gpt-oss-120b'];
+// لو جوجل رد إن حصة الصور صفر، مش بنسأله تاني على نفس الحاوية
+let geminiImageDeadAt = 0;
 function corsFor(origin) {
   return {
     'access-control-allow-origin': ALLOWED.indexOf(origin) >= 0 ? origin : 'https://mohamedmansour1998.github.io',
@@ -29,29 +31,80 @@ export default {
     let body;
     try { body = await req.json(); } catch (e) { return out({ error: 'bad_json' }, 400); }
 
-    // صور: Workers AI على حساب المستخدم، من غير مفتاح ولا خدمة برّه
+    // صور: جيميني الأول (حصة مستقلة)، وبعده Workers AI، وبوليناشنز في التطبيق كآخر حل
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/image')) {
       const pr = String((body && body.prompt) || '').slice(0, 500).trim();
       if (!pr) return out({ error: 'no_prompt' }, 400, origin);
+      const imgDiag = [];
+      const b64bytes = function (x) {
+        const bin = atob(x);
+        const u = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        return u;
+      };
+      const reply = function (bytes, mime, route, ms) {
+        return new Response(bytes, { status: 200, headers: Object.assign({}, corsFor(origin), {
+          'content-type': mime || 'image/jpeg',
+          'cache-control': 'no-store',
+          'content-length': String(bytes.length),
+          'x-kolahm-route': route,
+          'x-kolahm-ms': String(ms || 0),
+          'access-control-expose-headers': 'x-kolahm-route,x-kolahm-ms'
+        }) });
+      };
+      // 1) جيميني: نفس مفتاح المحادثة، وحصة مستقلة عن Workers AI
+      if (env && env.GEMINI_API_KEY && (Date.now() - geminiImageDeadAt) > 6 * 3600 * 1000) {
+        const tries = [
+          { m: 'gemini-2.5-flash-image', mods: ['IMAGE'] },
+          { m: 'gemini-2.5-flash-image-preview', mods: ['IMAGE'] },
+          { m: 'gemini-2.0-flash-preview-image-generation', mods: ['TEXT', 'IMAGE'] }
+        ];
+        for (const tr2 of tries) {
+          const t = Date.now();
+          try {
+            const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + tr2.m + ':generateContent', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+              body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'ارسم صورة: ' + pr }] }], generationConfig: { responseModalities: tr2.mods } }),
+              signal: AbortSignal.timeout(25000)
+            });
+            if (gr.ok) {
+              const gj = await gr.json();
+              const parts = (((gj.candidates || [])[0] || {}).content || {}).parts || [];
+              for (const p of parts) {
+                const inl = p && (p.inlineData || p.inline_data);
+                if (inl && inl.data) {
+                  const bytes = b64bytes(inl.data);
+                  if (bytes.length > 2000) return reply(bytes, inl.mimeType || 'image/png', 'gemini:' + tr2.m, Date.now() - t);
+                }
+              }
+              imgDiag.push({ m: tr2.m, e: 'no_image' });
+            } else {
+              let bd = '';
+              try { bd = (await gr.text()).slice(0, 800); } catch (e) {}
+              imgDiag.push({ m: tr2.m, s: gr.status, b: bd });
+              if (gr.status === 401 || gr.status === 403) break;
+              if (gr.status === 429 && /limit:\s*0|free_tier/i.test(bd)) geminiImageDeadAt = Date.now();
+            }
+          } catch (e) { imgDiag.push({ m: tr2.m, e: 'timeout' }); }
+        }
+      }
+      // 2) Workers AI
       try {
         const t = Date.now();
         const r = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt: pr, steps: 4 });
         const im = r && (r.image || (r.result && r.result.image));
         let bytes = null;
-        if (im && typeof im === 'string') {
-          const bin = atob(im);
-          bytes = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        } else if (im && im instanceof Uint8Array) {
-          bytes = im;
-        } else if (im && im.buffer) {
-          bytes = new Uint8Array(im.buffer);
-        }
-        if (!bytes || bytes.length < 2000) return out({ error: 'no_image', ms: Date.now() - t }, 502, origin);
-        return new Response(bytes, { status: 200, headers: Object.assign({}, corsFor(origin), { 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'content-length': String(bytes.length) }) });
+        if (im && typeof im === 'string') bytes = b64bytes(im);
+        else if (im && im instanceof Uint8Array) bytes = im;
+        else if (im && im.buffer) bytes = new Uint8Array(im.buffer);
+        if (bytes && bytes.length > 2000) return reply(bytes, 'image/jpeg', 'workers-ai:flux', Date.now() - t);
+        imgDiag.push({ m: 'flux', e: 'no_image' });
       } catch (e) {
-        return out({ error: 'image_failed', msg: String((e && e.message) || e).slice(0, 140) }, 502, origin);
+        imgDiag.push({ m: 'flux', e: String((e && e.message) || e).slice(0, 90) });
       }
+      const last = imgDiag[imgDiag.length - 1] || {};
+      return out({ error: 'image_failed', msg: String(last.e || ''), diag: imgDiag }, 502, origin);
     }
     let msgs = Array.isArray(body && body.messages) ? body.messages.slice(-12) : [];
     if (!msgs.length) return out({ error: 'no_messages' }, 400, origin);
