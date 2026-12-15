@@ -10,7 +10,7 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' }),
+    settings: store.get('settings', { provider: 'pollinations', model: PROVIDERS.pollinations.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
     sheet: null,
     sheetTable: null,
@@ -458,7 +458,7 @@ async function lookAtPhoto(file) {
     const p = state.settings.provider;
     const spec = PROVIDERS[p];
     if (!spec || (!spec.keyless && !state.settings.key)) {
-        state.settings = { ...state.settings, provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '' };
+        state.settings = { ...state.settings, provider: 'pollinations', model: PROVIDERS.pollinations.defaultModel, key: '' };
         store.set('settings', state.settings);
     }
 })();

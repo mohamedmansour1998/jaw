@@ -350,7 +350,7 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 
 // الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
 // مزوّدين بلا مفتاح: لو الأول وقع نجرب التاني قبل ما نرجع للمحلي
-const KEYLESS_ORDER = ['keyless', 'pollinations'];
+const KEYLESS_ORDER = ['pollinations', 'keyless'];
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
