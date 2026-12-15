@@ -56,6 +56,8 @@ button.alt{background:#8a7a70;color:#fff;border:0;border-radius:14px;padding:14p
 #call.listening .callWave span{background:#7be0c9}
 #hangUp{width:76px;height:76px;border-radius:50%;border:0;background:#d93025;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px #0006}
 #callHint{font-size:13px;opacity:.7;text-align:center;max-width:300px}
+#updateBar{position:fixed;left:0;right:0;top:0;z-index:20;background:#075e54;color:#fff;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;font-size:15px}
+#updateBar button{background:#fff;color:#075e54;border:0;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:700}
 #settings{position:fixed;inset:0;background:var(--panel);z-index:9;overflow:auto;padding:14px 14px 40px}
 #settings h3{margin:0 0 10px;font-size:20px;color:var(--acc2)}
 #settings .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
@@ -115,6 +117,7 @@ a{color:var(--acc2)}
   </button>
   <div id="callHint">اتكلم عادي، وأنا هرد عليك. لو قاطعتني هسكت وأسمعك.</div>
 </section>
+<div id="updateBar" hidden><span>فيه نسخة أحدث من التطبيق</span><button id="reloadNow">حدّث</button></div>
 <section id="settings" hidden>
   <h3>الإعدادات</h3>
   <div class="box">
@@ -159,6 +162,6 @@ a{color:var(--acc2)}
   </div>
   <div class="row"><button class="act" id="save" style="flex:1">احفظ</button><button class="alt" id="close" style="flex:1">قفل</button></div>
 </section>
-<script type="module" src="./app.mjs?v=16"></script>
+<script type="module" src="./app.mjs?v=17"></script>
 </body>
 </html>

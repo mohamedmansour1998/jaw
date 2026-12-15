@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=16';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=16';
-import { readSpreadsheet } from './sheet/index.js?v=16';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=17';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=17';
+import { readSpreadsheet } from './sheet/index.js?v=17';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1203,6 +1203,12 @@ $('#whoBtn').onclick = openSettings;
 $('#menuBtn').onclick = openSettings;
 $('#close').onclick = () => { $('#settings').hidden = true; };
 $('#connect').onclick = () => { startKadoConnect(); };
+if (location.protocol === 'https:' && !/localhost|127\.0\.0\.1/.test(location.hostname)) {
+    const c = $('#connect');
+    if (c) { c.disabled = true; c.style.opacity = '.55'; }
+    const m = $('#connectMsg');
+    if (m) m.textContent = 'الاتصال بحساب Kado محتاج تطبيق مثبّت أو سيرفر؛ من صفحة ويب Kado بيرفض الطلبات. التطبيق شغال عادي من غير أي حساب.';
+}
 $('#save').onclick = () => {
     state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim(), baseUrl: $('#baseUrl').value.trim() };
     store.set('settings', state.settings);
@@ -1247,6 +1253,20 @@ if (!state.persona.avatar) {
     store.set('persona', state.persona);
     paintPersona();
 }
+const BUILD = (new URL(import.meta.url).searchParams.get('v') || '0');
+async function checkBuild() {
+    try {
+        const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) return;
+        const j = await r.json();
+        if (String(j.version) !== String(BUILD)) $('#updateBar').hidden = false;
+    } catch {}
+}
+$('#reloadNow').onclick = () => location.reload();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
+setInterval(checkBuild, 5 * 60 * 1000);
+setTimeout(checkBuild, 8000);
+
 paintSettings();
 paintPersona();
 paintVoice();
