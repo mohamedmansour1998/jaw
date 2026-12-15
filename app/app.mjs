@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=15';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=15';
-import { readSpreadsheet } from './sheet/index.js?v=15';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=16';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=16';
+import { readSpreadsheet } from './sheet/index.js?v=16';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -195,7 +195,7 @@ async function startKadoConnect() {
 async function finishKadoConnect() {
     const q = new URLSearchParams(location.search);
     const code = q.get('code');
-    const state = q.get('state');
+    const stateParam = q.get('state');
     if (!code) {
         if (q.get('error')) { status('Kado رفض الاتصال: ' + q.get('error'), true); return true; }
         return false;
@@ -205,7 +205,7 @@ async function finishKadoConnect() {
     localStorage.removeItem('kolahm.pkce');
     const fresh = saved && saved.at && Date.now() - saved.at < 10 * 60 * 1000;
     history.replaceState(null, '', location.pathname);
-    if (!state || !fresh || state !== saved.state) {
+    if (!stateParam || !fresh || stateParam !== saved.state) {
         connectMsg('الرجوع من الحساب مش مظبوط. جرّب الاتصال تاني.');
         return true;
     }
