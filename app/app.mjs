@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=94';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=94';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=94';
-import { readSpreadsheet } from './sheet/index.js?v=94';
-import { buildXlsx } from './sheet/write.js?v=94';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=95';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=95';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=95';
+import { readSpreadsheet } from './sheet/index.js?v=95';
+import { buildXlsx } from './sheet/write.js?v=95';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1450,6 +1450,28 @@ async function handleText(text, { spoke = false } = {}) {
             paintStarters();
             return;
         }
+        // «فاكرني؟» بنجاوب من الذاكرة على طول، من غير موديل
+        if (/(فاكرني|فاكرنى|فاكر عني|فاكر عنى|انت فاكر|إنت فاكر|افتكرني|بتفكرني)/.test(bare(text))) {
+            stopThinking();
+            const known = (state.memories || []).slice(-10);
+            const body = known.length
+                ? 'فاكر طبعاً: ' + known.join('، ') + '.'
+                : 'لسه مفيش حاجة عنك. قولّي اسمك وبتشتغل في إيه وأنا هفتكرها.';
+            bubble(body);
+            rememberTurn(text, body);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
+        // لينك: بنفتحه ونقراه ونرد منه
+        const urlM = /(https?:\/\/[^\s<>"']+)/.exec(text);
+        if (urlM) {
+            stopThinking();
+            await linkAnswer(text, urlM[1]);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         // عدّ: بنعد بنفسنا على طول
         const countM = /(?:تعد|اعد|عدّ|عد)\s*(?:لحد|ل|حتى)\s*(\d+|[٠-٩]+|كام|كم)/.exec(bare(text));
         if (countM && /(تعد|اعد|عدّ)/.test(bare(text))) {
@@ -1871,7 +1893,8 @@ const MEM_SLOTS = {
     name: { re: /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,30})/, label: 'اسمه' },
     work: { re: /(?:بشتغل|أشتغل|اشتغل|شغال)\s*(?:في|ب|ك)?\s*([^\n،,.؟!]{3,40})/, label: 'بيشتغل' },
     city: { re: /(?:ساكن|عايش|مقيم)\s+(?:في|ف)?\s*([\u0600-\u06FF ]{3,25})/, label: 'ساكن في' },
-    habit: { re: /(?:بحاول\s*(?:أ|ا)?بطل|بحاول\s+ابطل|بطّلت|بطلت)\s+([^\n،,.؟!]{2,30})/, label: 'بيحاول يبطل' }
+    habit: { re: /(?:بحاول\s*(?:أ|ا)?بطل|بحاول\s+ابطل|بطّلت|بطلت)\s+([^\n،,.؟!]{2,30})/, label: 'بيحاول يبطل' },
+    writing: { re: /(?:بكتب|أكتب|اكتب|بألف|بتألف|شغال على|بعمل)\s+([^\n،,.؟!]{3,40})/, label: 'بيكتب', need: /(رواية|روايه|كتاب|قصة|قصه|مشروع|بحث|فيديو|مقال|سكريبت)/ }
 };
 function normAr(t) { return String(t || '').replace(/[\u064B-\u0652]/g, '').replace(/\s+/g, ' ').trim(); }
 function extractMemorySlots(text) {
@@ -1882,8 +1905,9 @@ function extractMemorySlots(text) {
         const m = slot.re.exec(t);
         if (!m) continue;
         let v = String(m[1] || '').trim();
-        v = v.split(/\s+(?:و|وب|وع)\s+/)[0].split(/\s+/).slice(0, 4).join(' ').trim();
+        v = v.split(/\s+(?:وب|وع|و)(?=[\u0600-\u06FF])/)[0].split(/\s+/).slice(0, 5).join(' ').trim();
         if (v.length < 2) continue;
+        if (slot.need && !slot.need.test(v)) continue;
         out.push({ key: key, line: slot.label + ' ' + v });
     }
     return out;
@@ -1990,7 +2014,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=94'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=95'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2015,6 +2039,55 @@ function transcriptCard(text) {
     d.append(p, b);
     $('#log').appendChild(d);
     $('#log').scrollTop = $('#log').scrollHeight;
+}
+function emailCard(text) {
+    const d = document.createElement('div');
+    d.className = 'card';
+    const p = document.createElement('div');
+    p.style.whiteSpace = 'pre-wrap';
+    p.style.lineHeight = '1.7';
+    p.textContent = text;
+    const b = document.createElement('button');
+    b.className = 'act';
+    b.textContent = 'انسخ الإيميل';
+    b.style.marginTop = '10px';
+    b.onclick = async () => {
+        try { await navigator.clipboard.writeText(text); b.textContent = 'اتنسخ'; }
+        catch (e) { b.textContent = 'النسخ مش راضي'; }
+    };
+    d.append(p, b);
+    $('#log').appendChild(d);
+    $('#log').scrollTop = $('#log').scrollHeight;
+}
+async function linkAnswer(text, url) {
+    const think = bubble('•••', 'card think');
+    const stop = function () { try { think.remove(); } catch (e) {} };
+    let j = null;
+    try {
+        const res = await fetch(WORKER_BASE + '/fetch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: url }) });
+        j = await res.json().catch(function () { return null; });
+        if (!res.ok || !j || !j.text) {
+            stop();
+            bubble('اللينك مش راضي يتفتح (' + ((j && j.error) || ('http' + res.status)) + ').');
+            return;
+        }
+    } catch (e) {
+        stop();
+        bubble('اللينك مش راضي يتفتح دلوقتي.');
+        return;
+    }
+    const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
+    const ask = isJob
+        ? 'دي صفحة وظيفة. اللي فاكره عن المستخدم: ' + (factsBlock() || 'مفيش') + '\n\nنص الصفحة:\n' + j.text + '\n\nاكتب بالمصري: (١) تنفعه ولا لأ وليه، في ٣ جمل، من خبرته اللي فوق بالظبط. (٢) أهم ٣ حاجات مطلوبة في الوظيفة. (٣) بعد سطر ---إيميل--- اكتب إيميل تقديم قصير جاهز يبعته، من ٤ سطور، بأسلوبه، وفيه اسمه لو معروف.'
+        : 'لخص الصفحة دي بالمصري في ٥ نقط قصيرة، ولو فيها أرقام أو أسعار اذكرها زي ما هي:\n' + j.text;
+    let reply = '';
+    try { reply = await chatReply({ text: ask, history: [], memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 25000 }); } catch (e) { reply = ''; }
+    stop();
+    if (!reply) { bubble('فتحت الصفحة بس مش قادر ألخصها دلوقتي. جرّب تاني.'); return; }
+    const parts = String(reply).split(/---\s*إيميل\s*---/);
+    bubble(parts[0].trim());
+    if (parts[1] && parts[1].trim()) emailCard(parts[1].trim());
+    rememberTurn(text, parts[0].trim().slice(0, 300));
 }
 async function transcribeFile(file) {
     if (!file || state.busy) return;

@@ -8,13 +8,60 @@ let geminiImageDeadAt = 0;
 function corsFor(origin) {
   return {
     'access-control-allow-origin': ALLOWED.indexOf(origin) >= 0 ? origin : 'https://mohamedmansour1998.github.io',
-    'access-control-allow-headers': 'content-type',
+    'access-control-allow-headers': 'content-type, x-kolahm-code',
     'access-control-allow-methods': 'POST, OPTIONS',
     vary: 'origin'
   };
 }
 function out(obj, status, origin) {
   return new Response(JSON.stringify(obj), { status: status, headers: Object.assign({}, corsFor(origin || ''), { 'content-type': 'application/json; charset=utf-8' }) });
+}
+function badHost(h) {
+  const s2 = String(h || '').toLowerCase();
+  if (!s2) return true;
+  if (s2 === 'localhost' || s2.endsWith('.localhost') || s2.endsWith('.internal') || s2.endsWith('.local')) return true;
+  if (s2 === 'metadata' || s2 === 'metadata.google.internal' || s2 === 'instance-data') return true;
+  const m4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s2);
+  if (m4) {
+    const a = +m4[1], b = +m4[2];
+    if (a === 0 || a === 127 || a === 10) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+  }
+  const h6 = s2.replace(/[\[\]]/g, '');
+  if (h6.indexOf(':') >= 0) {
+    if (h6 === '::1' || h6 === '::') return true;
+    if (/^(fc|fd|fe80|ff)/.test(h6)) return true;
+  }
+  return false;
+}
+function stripHtml(html) {
+  let t = String(html || '');
+  t = t.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ');
+  t = t.replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  const titleM = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(t);
+  const title = titleM ? titleM[1].replace(/<[^>]+>/g, '').trim() : '';
+  const descM = /<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']{10,300})["']/i.exec(t);
+  const desc = descM ? descM[1].trim() : '';
+  t = t.replace(/<(br|\/p|\/div|\/li|\/h[1-6])[^>]*>/gi, '\n');
+  t = t.replace(/<[^>]+>/g, ' ');
+  t = t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  t = t.replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+  return { title: title, desc: desc, text: t };
+}
+async function sha256hex(x) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(x)));
+  return [...new Uint8Array(d)].map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+}
+async function kvGet(env, k) {
+  try { return env && env.KOLAHM ? await env.KOLAHM.get(k) : null; } catch (e) { return null; }
+}
+async function kvPut(env, k, v) {
+  try { if (env && env.KOLAHM) { await env.KOLAHM.put(k, String(v)); return true; } } catch (e) {}
+  return false;
 }
 function pick(r) {
   let text = r && (r.response || (r.result && r.result.response));
@@ -28,6 +75,52 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsFor(origin) });
     if (ALLOWED.indexOf(origin) < 0) return out({ error: 'forbidden' }, 403, origin);
     if (req.method !== 'POST') return out({ ok: true, service: 'kolahm' }, 200, origin);
+
+    // ---------- القفل: كود من ٦ أرقام، السيرفر بيحفظ الهاش بس ----------
+    const path = new URL(req.url).pathname.replace(/\/+$/, '');
+    if (path.endsWith('/lock')) {
+      let lb = {};
+      try { lb = await req.json(); } catch (e) {}
+      const act = String((lb && lb.act) || '');
+      const saved = await kvGet(env, 'code');
+      if (act === 'state') return out({ locked: !!saved }, 200, origin);
+      if (act === 'setup') {
+        if (saved) return out({ error: 'exists' }, 409, origin);
+        const code = String((lb && lb.code) || '');
+        const dev = String((lb && lb.device) || '');
+        if (!/^[0-9]{6}$/.test(code)) return out({ error: 'bad_code' }, 400, origin);
+        if (dev.length < 16) return out({ error: 'bad_device' }, 400, origin);
+        const a = await kvPut(env, 'code', await sha256hex(code));
+        const b = await kvPut(env, 'device', await sha256hex(dev));
+        if (!a || !b) return out({ error: 'storage' }, 500, origin);
+        return out({ ok: true }, 200, origin);
+      }
+      if (act === 'verify') {
+        const ok = !!saved && (await sha256hex(String((lb && lb.code) || ''))) === saved;
+        return out({ ok: ok }, ok ? 200 : 401, origin);
+      }
+      if (act === 'change') {
+        const oldOk = !!saved && (await sha256hex(String((lb && lb.code) || ''))) === saved;
+        if (!oldOk) return out({ error: 'wrong' }, 401, origin);
+        const nc = String((lb && lb.newCode) || '');
+        if (!/^[0-9]{6}$/.test(nc)) return out({ error: 'bad_code' }, 400, origin);
+        await kvPut(env, 'code', await sha256hex(nc));
+        return out({ ok: true }, 200, origin);
+      }
+      if (act === 'reset') {
+        const dh = await kvGet(env, 'device');
+        const ok = !!dh && (await sha256hex(String((lb && lb.device) || ''))) === dh;
+        if (!ok) return out({ error: 'wrong_device' }, 401, origin);
+        try { await env.KOLAHM.delete('code'); } catch (e) {}
+        return out({ ok: true }, 200, origin);
+      }
+      return out({ error: 'bad_act' }, 400, origin);
+    }
+    // من هنا ورايح: مفيش حاجة من غير الكود
+    const savedCode = await kvGet(env, 'code');
+    if (!savedCode) return out({ error: 'setup_needed', message: 'التطبيق محتاج يتقفل بكود أول مرة' }, 428, origin);
+    const givenCode = req.headers.get('x-kolahm-code') || '';
+    if (!givenCode || (await sha256hex(givenCode)) !== savedCode) return out({ error: 'locked', message: 'التطبيق مقفول' }, 401, origin);
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
       if (!(env && env.GROQ_API_KEY)) return out({ error: 'no_key' }, 500, origin);
@@ -66,6 +159,88 @@ export default {
         } catch (e) { diag.push({ m: m, e: 'timeout' }); }
       }
       return out({ error: 'transcribe_failed', diag: diag }, 502, origin);
+    }
+    // فتح لينك: بنجيب الصفحة من السيرفر، نص بس، ومن غير أي وصول لدواخل الشبكة
+    if (path.endsWith('/fetch')) {
+      const ip = req.headers.get('cf-connecting-ip') || 'x';
+      const rlKey = 'rl:' + ip;
+      let used = 0;
+      try { used = parseInt((await kvGet(env, rlKey)) || '0', 10) || 0; } catch (e) {}
+      if (used >= 40) return out({ error: 'rate_limited' }, 429, origin);
+      try { await env.KOLAHM.put(rlKey, String(used + 1), { expirationTtl: 3600 }); } catch (e) {}
+      let fb = {};
+      try { fb = await req.json(); } catch (e) { return out({ error: 'bad_json' }, 400, origin); }
+      let target = String((fb && fb.url) || '').trim();
+      if (!/^https?:\/\//i.test(target)) return out({ error: 'bad_url' }, 400, origin);
+      const t0 = Date.now();
+      let cur = target;
+      let res = null;
+      let hops = 0;
+      try {
+        for (; hops <= 3; hops++) {
+          const u = new URL(cur);
+          if (!/^https?:$/.test(u.protocol)) return out({ error: 'bad_scheme' }, 400, origin);
+          if (badHost(u.hostname)) return out({ error: 'bad_host' }, 400, origin);
+          res = await fetch(u.toString(), {
+            redirect: 'manual',
+            headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) kolahm/1.0', 'accept': 'text/html,application/xhtml+xml,text/plain' },
+            signal: AbortSignal.timeout(12000)
+          });
+          if (res.status >= 300 && res.status < 400) {
+            const loc = res.headers.get('location');
+            if (!loc) break;
+            cur = new URL(loc, u).toString();
+            continue;
+          }
+          break;
+        }
+      } catch (e) {
+        return out({ error: 'fetch_failed', msg: String((e && e.message) || e).slice(0, 120) }, 502, origin);
+      }
+      if (!res) return out({ error: 'fetch_failed' }, 502, origin);
+      if (hops > 3) return out({ error: 'too_many_redirects' }, 400, origin);
+      if (!res.ok) return out({ error: 'http_' + res.status }, 502, origin);
+      const ctype = (res.headers.get('content-type') || '').toLowerCase();
+      let raw = '';
+      try {
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+          const step = await reader.read();
+          if (step.done) break;
+          total += step.value.length;
+          if (total > 3 * 1024 * 1024) { try { reader.cancel(); } catch (e) {} break; }
+          chunks.push(step.value);
+        }
+        const buf = new Uint8Array(total);
+        let off = 0;
+        for (const c of chunks) { buf.set(c, off); off += c.length; }
+        raw = new TextDecoder('utf-8').decode(buf.subarray(0, Math.min(off, 3 * 1024 * 1024)));
+      } catch (e) {
+        return out({ error: 'read_failed' }, 502, origin);
+      }
+      let title = '', text = '';
+      if (ctype.indexOf('html') >= 0 || ctype.indexOf('text') === 0 || !ctype) {
+        const st = stripHtml(raw);
+        title = st.title;
+        text = (st.desc ? st.desc + '\n' : '') + st.text;
+      } else {
+        text = raw;
+      }
+      // يوتيوب: الصفحة نفسها فقيرة، فبنجيب العنوان والوصف من oembed
+      if (/youtube\.com|youtu\.be/.test(target)) {
+        try {
+          const om = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target), { signal: AbortSignal.timeout(6000) });
+          if (om.ok) {
+            const oj = await om.json();
+            title = oj.title || title;
+            text = 'فيديو يوتيوب: ' + (oj.title || '') + ' — القناة: ' + (oj.author_name || '') + '\n' + text.slice(0, 4000);
+          }
+        } catch (e) {}
+      }
+      text = text.replace(/\n{3,}/g, '\n\n').slice(0, 12000);
+      return out({ url: cur, title: title.slice(0, 300), text: text, chars: text.length, ms: Date.now() - t0 }, 200, origin);
     }
     let body;
     try { body = await req.json(); } catch (e) { return out({ error: 'bad_json' }, 400); }
