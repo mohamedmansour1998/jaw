@@ -10,7 +10,7 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'kado', model: PROVIDERS.kado.defaultModel, key: '', baseUrl: '' }),
+    settings: store.get('settings', { provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
     sheet: null,
     rows: store.get('rows', []),

@@ -40,6 +40,38 @@ export const PROVIDERS = {
             };
         }
     },
+    keyless: {
+        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (flm)',
+        defaultModel: 'auto',
+        keyUrl: '',
+        needsCard: false,
+        keyless: true,
+        notes: '\u0645\u0641\u064a\u0634 \u062a\u0633\u062c\u064a\u0644 \u0648\u0644\u0627 \u0645\u0641\u062a\u0627\u062d. \u0627\u0644\u062d\u062f\u0648\u062f \u0628\u062d\u0633\u0628 \u0634\u0628\u0643\u0629 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645: 60 \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u062f\u0642\u064a\u0642\u0629 \u064820 \u0623\u0644\u0641 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.',
+        build: ({ apiKey, model, system, messages, json, images }) =>
+            openaiStyle('https://flm.stonech.at/v1/chat/completions')({
+                apiKey: apiKey || 'flm_anonymous',
+                model: model || 'auto',
+                system,
+                messages,
+                json,
+                images
+            })
+    },
+    pollinations: {
+        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (Pollinations)',
+        defaultModel: 'openai-fast',
+        keyUrl: '',
+        needsCard: false,
+        keyless: true,
+        notes: '\u0628\u062f\u0648\u0646 \u062a\u0633\u062c\u064a\u0644\u060c \u0628\u0633 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0643\u0644 45 \u062b\u0627\u0646\u064a\u0629 \u0648\u0645\u0627\u064a\u0629 \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u064a\u0648\u0645 \u0644\u0643\u0644 \u0634\u0628\u0643\u0629.',
+        build: ({ model, system, messages }) =>
+            openaiStyle('https://text.pollinations.ai/openai')({
+                apiKey: 'none',
+                model: model || 'openai-fast',
+                system,
+                messages
+            })
+    },
     kado: {
         label: 'Kado (\u0645\u062c\u0627\u0646\u064a \u0645\u0639 \u0628\u062d\u062b)',
         defaultModel: 'kado',
@@ -158,7 +190,7 @@ export class LlmError extends Error {
 export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 45000, grounded = false, json = false, images = null, safetyId = null } = {}) {
     const spec = PROVIDERS[provider];
     if (!spec) throw new LlmError('config', 'مزوّد مش معروف: ' + provider);
-    if (!apiKey) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
+    if (!apiKey && !spec.keyless) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
     const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json, images, safetyId });
     if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة (base URL).');
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
@@ -302,19 +334,34 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 }
 
 // الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
-export async function understand({ text, apiKey, provider = 'gemini', model, baseUrl, fetchImpl, timeoutMs, context = '' } = {}) {
+// مزوّدين بلا مفتاح: لو الأول وقع نجرب التاني قبل ما نرجع للمحلي
+const KEYLESS_ORDER = ['keyless', 'pollinations'];
+export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '' } = {}) {
     const local = localUnderstand(text);
-    if (!apiKey) return { ...local, source: 'local', reason: 'no-key' };
-    try {
-        const out = await complete({
-            provider, apiKey, model, baseUrl, fetchImpl, timeoutMs, json: true,
-            system: SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : ''),
-            messages: [{ role: 'user', content: text }]
-        });
-        const parsed = validateIntent(extractJson(out.text));
-        if (!parsed) return { ...local, source: 'local', reason: 'bad-json', raw: out.text.slice(0, 300) };
-        return { ...parsed, source: 'model', usage: out.usage };
-    } catch (e) {
-        return { ...local, source: 'local', reason: e.kind || 'error', error: e.message };
+    const spec = PROVIDERS[provider];
+    if (!apiKey && !(spec && spec.keyless)) return { ...local, source: 'local', reason: 'no-key' };
+    const system = SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : '');
+    let chain = [provider];
+    if (spec && spec.keyless) {
+        const i = KEYLESS_ORDER.indexOf(provider);
+        chain = KEYLESS_ORDER.slice(i).concat(KEYLESS_ORDER.slice(0, i));
     }
+    let lastErr = null;
+    for (const prov of chain) {
+        try {
+            const out = await complete({
+                provider: prov,
+                apiKey: prov === provider ? apiKey : null,
+                model: prov === provider ? model : null,
+                baseUrl, fetchImpl, timeoutMs, json: true, system,
+                messages: [{ role: 'user', content: text }]
+            });
+            const parsed = validateIntent(extractJson(out.text));
+            if (!parsed) { lastErr = { kind: 'bad-json' }; continue; }
+            return { ...parsed, source: 'model', provider: prov, usage: out.usage };
+        } catch (e) {
+            lastErr = e;
+        }
+    }
+    return { ...local, source: 'local', reason: (lastErr && lastErr.kind) || 'error', error: lastErr && lastErr.message };
 }
