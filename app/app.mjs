@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=56';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=56';
-import { readSpreadsheet } from './sheet/index.js?v=56';
-import { buildXlsx } from './sheet/write.js?v=56';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=57';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=57';
+import { readSpreadsheet } from './sheet/index.js?v=57';
+import { buildXlsx } from './sheet/write.js?v=57';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1143,6 +1143,9 @@ function showDraftCard(v0) {
 // ---------- المسار الأساسي ----------
 async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
+    // المسودة اللي على الشاشة بتتعدّل في الدور اللي بعده بس
+    const draftPending = !!state.pendingDraft;
+    state.pendingDraft = '';
     state.busy = true;
     bubble(text, 'card me');
     const thinking = bubble('بفكر…', 'card think');
@@ -1308,7 +1311,8 @@ async function handleText(text, { spoke = false } = {}) {
                 outText = 'لسه مش قادر أرد دلوقتي. جرّب تاني بعد لحظات.';
             }
             state.lastFallback = outText;
-            if (!intro && (askedToWrite || state.pendingDraft)) {
+            const editOfDraft = draftPending && /(بكره|بكرة|مش النهاردة|خليها|غير|بلاش|لا |مش كده|تعديل)/.test(text);
+            if (!intro && (askedToWrite || editOfDraft)) {
                 if (showDraftCard({ to: '', text: outText })) {
                     rememberTurn(text, 'مسودة رسالة جاهزة، مستنية موافقته.');
                     state.busy = false;
