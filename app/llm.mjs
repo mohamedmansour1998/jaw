@@ -433,6 +433,29 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
     return { text: out.text.trim(), sources: out.sources || [], usage: out.usage };
 }
 
+// سؤال محتاج النت: البوابة بتدور وبترجع الإجابة والمصادر. مفيش اختراع لو البحث فشل.
+export async function webAnswer({ question, baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
+    const url = baseUrl || ENDPOINTS.kolahm;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+        const res = await fetchImpl(url, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ search: true, messages: [{ role: 'user', content: String(question || '').slice(0, 400) }] }),
+            signal: ctrl ? ctrl.signal : undefined
+        });
+        if (!res.ok) return { ok: false, reason: 'http' };
+        const j = await res.json();
+        const answer = (j && typeof j.answer === 'string') ? j.answer.trim() : '';
+        return { ok: !!answer, answer: answer, sources: (j && j.sources) || [], via: (j && j.via) || '' };
+    } catch (e) {
+        return { ok: false, reason: 'timeout' };
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 // الواجهة الوحيدة اللي التطبيق بيستخدمها.
 // مفيش سلسلة انتظار: بنبدأ الأول، ولو ما ردّش بسرعة بنبدأ اللي بعده في نفس الوقت،
 // وأول رد سليم بيكسب والباقي بيتلغي. كل محاولة ليها سقف وقت صلب.

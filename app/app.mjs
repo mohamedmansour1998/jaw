@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=71';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=71';
-import { readSpreadsheet } from './sheet/index.js?v=71';
-import { buildXlsx } from './sheet/write.js?v=71';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=72';
+import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=72';
+import { readSpreadsheet } from './sheet/index.js?v=72';
+import { buildXlsx } from './sheet/write.js?v=72';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1234,6 +1234,24 @@ async function handleText(text, { spoke = false } = {}) {
             const name = named[1].split(/\s+(?:و|وب|وع)/)[0].split(/\s+/).slice(0, 3).join(' ').trim();
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
+        }
+        // سؤال محتاج الدنيا برة: بندور فعلاً، ولو البحث فشل بنقول كده وما بنخترعش
+        const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035)/.test(bare(text));
+        if (webWanted && !/^(ازيك|عامل ايه|صباح|مساء)/.test(bare(text))) {
+            thinking.textContent = 'بدور على النت…';
+            const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
+            stopThinking();
+            if (w.ok) {
+                bubble(w.answer);
+                if (w.sources && w.sources.length) sourcesBlock(w.sources);
+                rememberTurn(text, w.answer);
+            } else {
+                bubble('دورت على النت ومفيش نتيجة أستند عليها. مش هخترع معلومة؛ قولّي السؤال بطريقة تانية أو أسألك في حاجة تانية.');
+                rememberTurn(text, 'مفيش نتيجة بحث.');
+            }
+            state.busy = false;
+            paintStarters();
+            return;
         }
         // طلب خطة: من السجل اللي عندنا وبسأله هو، من غير ما الموديل يخترع خطوات
         if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(bare(text)) && !/[؟?]/.test(text)) {
