@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=70';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=70';
-import { readSpreadsheet } from './sheet/index.js?v=70';
-import { buildXlsx } from './sheet/write.js?v=70';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=71';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=71';
+import { readSpreadsheet } from './sheet/index.js?v=71';
+import { buildXlsx } from './sheet/write.js?v=71';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1234,6 +1234,19 @@ async function handleText(text, { spoke = false } = {}) {
             const name = named[1].split(/\s+(?:و|وب|وع)/)[0].split(/\s+/).slice(0, 3).join(' ').trim();
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
+        }
+        // طلب خطة: من السجل اللي عندنا وبسأله هو، من غير ما الموديل يخترع خطوات
+        if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(bare(text)) && !/[؟?]/.test(text)) {
+            stopThinking();
+            const have = summaryFromRecords('ملخص');
+            const body = have
+                ? `عايز خطة. اللي في سجلي: ${have.replace('اللي في سجلي:', '').trim()} قولّي إيه اللي تحب يبقى في الخطة وأنا أرتبه.`
+                : 'عايز خطة. قولّي إيه اللي لازم يتعمل وأنا أرتبه.';
+            bubble(body);
+            rememberTurn(text, body);
+            state.busy = false;
+            paintStarters();
+            return;
         }
         const me = selfAnswer(text);
         if (me) {
