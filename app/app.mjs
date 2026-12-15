@@ -1,6 +1,6 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah } from './stt-nawah.js';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js';
 import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs';
 import { readSpreadsheet } from './sheet/index.js';
 
@@ -17,6 +17,7 @@ const state = {
     profile: store.get('profile', {}),
     persona: store.get('persona', { name: 'كلهم', avatar: '' }),
     voice: store.get('voice', true),
+    speech: { phase: 'idle', pct: 0, sizeMB: 0 },
     lastDone: '',
     recorder: null,
     chunks: [],
@@ -338,9 +339,63 @@ async function stopRec() {
     return pcm;
 }
 
+// ---------- حالة نموذج السمع: بيتنزّل في الخلفية، والشات شغال من أول ثانية ----------
+function metered() {
+    const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (!c) return false;
+    if (c.saveData) return true;
+    return /(^|-)2g$|(^|-)3g$/.test(String(c.effectiveType || ''));
+}
+function paintSpeech() {
+    const s = state.speech;
+    const mic = $('#mic');
+    const note = $('#speechNote');
+    if (!mic || !note) return;
+    mic.classList.toggle('busy', s.phase === 'downloading' || s.phase === 'preparing');
+    if (s.phase === 'downloading') {
+        note.textContent = `بجهّز السمع في الخلفية… ${s.pct}% (${s.sizeMB} ميجا). اكتب أو اتكلم في أي وقت.`;
+    } else if (s.phase === 'preparing') {
+        note.textContent = 'بجهّز السمع في الخلفية…';
+    } else if (s.phase === 'waiting-wifi') {
+        note.textContent = `السمع محتاج ينزّل ${s.sizeMB} ميجا. هستنى واي فاي — اضغط الميكروفون لو عايز تنزّله دلوقتي.`;
+    } else if (s.phase === 'failed') {
+        note.textContent = 'السمع مش راضي ينزّل. ممكن تكتب بدل ما تتكلم.';
+    } else if (s.phase === 'ready') {
+        note.textContent = '';
+    } else {
+        note.textContent = '';
+    }
+}
+
+// بنجهّز السمع في الخلفية. مفيش حاجة بتستنى ده عشان الشات يشتغل.
+async function prepareSpeech({ force = false } = {}) {
+    if (state.stt || state.speech.phase === 'downloading' || state.speech.phase === 'preparing') return;
+    const base = new URLSearchParams(location.search).get('model') || 'https://huggingface.co/oddadmix/Nawah-ASR-60M-Max-Arabic-ONNX/resolve/main/';
+    try {
+        const cached = await isModelCached(base);
+        if (!cached) {
+            const bytes = await modelSize(base);
+            state.speech.sizeMB = Math.round((bytes / (1024 * 1024)) * 10) / 10;
+            paintSpeech();
+            if (!force && metered()) {
+                state.speech.phase = 'waiting-wifi';
+                paintSpeech();
+                return;
+            }
+        }
+        state.speech.phase = 'preparing';
+        paintSpeech();
+        await ensureStt();
+    } catch (e) {
+        state.speech.phase = 'failed';
+        paintSpeech();
+    }
+}
+
 async function ensureStt() {
     if (state.stt) return state.stt;
-    status('بحمّل نموذج الكلام (مرة واحدة، حوالي 69 ميجا)…');
+    state.speech.phase = 'downloading';
+    paintSpeech();
     const ort = await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.min.mjs');
     ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/';
     ort.env.wasm.numThreads = 1;
@@ -351,7 +406,9 @@ async function ensureStt() {
         const got = labels.reduce((a, k) => a + totals[k].got, 0);
         const total = labels.reduce((a, k) => a + totals[k].total, 0);
         const pct = total ? Math.min(99, Math.round((got / total) * 100)) : null;
-        status(pct === null ? 'بجهز السمع…' : `بجهز السمع… ${pct}%`);
+        state.speech.phase = 'downloading';
+        state.speech.pct = pct === null ? 0 : pct;
+        paintSpeech();
     };
     state.stt = await loadNawah({
         ort,
@@ -361,8 +418,9 @@ async function ensureStt() {
             paint();
         }
     });
+    state.speech.phase = 'ready';
+    paintSpeech();
     status('');
-    speak('جاهز. اتكلم.');
     return state.stt;
 }
 
@@ -480,6 +538,20 @@ async function handleText(text, { spoke = false } = {}) {
 
 $('#mic').onclick = async () => {
     if (state.busy) return;
+    if (!state.stt && (state.speech.phase === 'downloading' || state.speech.phase === 'preparing')) {
+        speak('السمع لسه بيجهز. تقدر تكتب دلوقتي وأنا أرد.');
+        status('السمع لسه بيجهز — اكتب دلوقتي وأنا أرد عادي.');
+        $('#typeRow').classList.add('on');
+        $('#type').focus();
+        return;
+    }
+    if (!state.stt && state.speech.phase === 'waiting-wifi') {
+        status('بنزّل السمع دلوقتي…');
+        prepareSpeech({ force: true });
+        speak('بنزّل السمع دلوقتي. تقدر تكتب في الوقت ده.');
+        $('#typeRow').classList.add('on');
+        return;
+    }
     try {
         if (state.recorder) {
             const pcm = await stopRec();
@@ -622,4 +694,6 @@ paintSettings();
 paintPersona();
 paintVoice();
 finishKadoConnect();
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect };
+paintSpeech();
+setTimeout(() => { prepareSpeech(); }, 1200);
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech };

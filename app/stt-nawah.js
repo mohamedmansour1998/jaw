@@ -137,30 +137,148 @@ function detokenize(ids, idToToken) {
 }
 
 // بيحمّل النموذج مرة واحدة ويفضل في الذاكرة. baseUrl = مكان ملفات onnx.
-// تحميل ملف النموذج مع نسبة تقدّم، عشان اللي مستني على نت بطيء يشوف إنه بيمشي
+// تحميل ملف النموذج مرة واحدة، مخزّن على الجهاز، ولو اتقطع بيكمّل من مكانه
+const CACHE_NAME = 'kolahm-nawah-v1';
+const DB_NAME = 'kolahm-nawah-parts';
+
+function idb() {
+    return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('parts');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+    });
+}
+async function partGet(key) {
+    try {
+        const db = await idb();
+        return await new Promise((resolve) => {
+            const tx = db.transaction('parts', 'readonly').objectStore('parts').get(key);
+            tx.onsuccess = () => resolve(tx.result || null);
+            tx.onerror = () => resolve(null);
+        });
+    } catch { return null; }
+}
+async function partPut(key, bytes) {
+    try {
+        const db = await idb();
+        await new Promise((resolve) => {
+            const tx = db.transaction('parts', 'readwrite');
+            tx.objectStore('parts').put(bytes, key);
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+        });
+    } catch {}
+}
+async function partClear(key) {
+    try {
+        const db = await idb();
+        await new Promise((resolve) => {
+            const tx = db.transaction('parts', 'readwrite');
+            tx.objectStore('parts').delete(key);
+            tx.oncomplete = resolve;
+            tx.onerror = resolve;
+        });
+    } catch {}
+}
+
+// مقاس الملفات قبل التنزيل، عشان نقول للمستخدم هو بينزّل كام
+export async function modelSize(baseUrl) {
+    const files = ['encoder.int8.onnx', 'decoder.onnx', 'joiner.onnx'];
+    let total = 0;
+    for (const f of files) {
+        try {
+            const r = await fetch(baseUrl + f, { method: 'HEAD' });
+            let n = Number(r.headers.get('content-length') || 0);
+            if (!n) {
+                const rr = await fetch(baseUrl + f, { headers: { Range: 'bytes=0-0' } });
+                const cr = rr.headers.get('content-range') || '';
+                n = Number(cr.split('/')[1] || 0);
+                try { if (rr.body) await rr.body.cancel(); } catch {}
+            }
+            total += n;
+        } catch {}
+    }
+    return total;
+}
+
+export async function isModelCached(baseUrl) {
+    if (typeof caches === 'undefined') return false;
+    try {
+        const cache = await caches.open(CACHE_NAME);
+        const files = ['encoder.int8.onnx', 'decoder.onnx', 'joiner.onnx'];
+        for (const f of files) if (!(await cache.match(baseUrl + f))) return false;
+        return true;
+    } catch { return false; }
+}
+
 async function fetchWithProgress(url, onProgress, label) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error('النموذج مش راضي ينزّل (' + res.status + ')');
-    const total = Number(res.headers.get('content-length') || 0);
-    if (!res.body || !total || typeof res.body.getReader !== 'function') {
-        const buf = new Uint8Array(await res.arrayBuffer());
-        if (onProgress) onProgress({ label, got: buf.length, total: buf.length });
-        return buf;
+    if (typeof caches !== 'undefined') {
+        try {
+            const cache = await caches.open(CACHE_NAME);
+            const hit = await cache.match(url);
+            if (hit) {
+                const buf = new Uint8Array(await hit.arrayBuffer());
+                if (onProgress) onProgress({ label, got: buf.length, total: buf.length, cached: true });
+                return buf;
+            }
+        } catch {}
     }
-    const reader = res.body.getReader();
+    let have = (await partGet(url)) || null;
+    let start = have ? have.length : 0;
+    let total = 0;
     const chunks = [];
-    let got = 0;
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        got += value.length;
-        if (onProgress) onProgress({ label, got, total });
+    let got = start;
+    let attempt = 0;
+    while (attempt < 4) {
+        attempt++;
+        try {
+            const headers = start > 0 ? { Range: 'bytes=' + start + '-' } : {};
+            const res = await fetch(url, { headers });
+            if (!res.ok && res.status !== 206) throw new Error('النموذج مش راضي ينزّل (' + res.status + ')');
+            const len = Number(res.headers.get('content-length') || 0);
+            const range = res.headers.get('content-range');
+            total = range ? Number(range.split('/')[1] || 0) : (start + len);
+            if (res.status !== 206) { start = 0; got = 0; chunks.length = 0; if (have) { await partClear(url); have = null; } }
+            if (!res.body || typeof res.body.getReader !== 'function') {
+                const buf = new Uint8Array(await res.arrayBuffer());
+                got = start + buf.length;
+                chunks.push(buf);
+                if (onProgress) onProgress({ label, got, total: total || got });
+            } else {
+                const reader = res.body.getReader();
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    chunks.push(value);
+                    got += value.length;
+                    if (onProgress) onProgress({ label, got, total: total || got });
+                }
+            }
+            const out = new Uint8Array(got);
+            let off = 0;
+            if (have && start > 0) { out.set(have, 0); off = have.length; }
+            for (const c of chunks) { out.set(c, off); off += c.length; }
+            if (total && out.length < total) throw new Error('نزل جزء بس (' + out.length + '/' + total + ')');
+            if (typeof caches !== 'undefined') {
+                try {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(url, new Response(out.slice(), { headers: { 'content-type': 'application/octet-stream' } }));
+                    await partClear(url);
+                } catch {}
+            }
+            return out;
+        } catch (e) {
+            const partial = new Uint8Array(got);
+            let off = 0;
+            if (have && start > 0) { partial.set(have, 0); off = have.length; }
+            for (const c of chunks) { partial.set(c, off); off += c.length; }
+            if (off > 0) { await partPut(url, partial.slice(0, off)); have = partial.slice(0, off); start = off; }
+            if (attempt >= 4) throw e;
+            await new Promise((r) => setTimeout(r, 1200 * attempt));
+        }
     }
-    const out = new Uint8Array(got);
-    let off = 0;
-    for (const c of chunks) { out.set(c, off); off += c.length; }
-    return out;
+    throw new Error('النموذج مش راضي ينزّل');
 }
 
 export async function loadNawah({ ort, baseUrl = './models/nawah/', config, onProgress } = {}) {
