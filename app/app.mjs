@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=9';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=9';
-import { readSpreadsheet } from './sheet/index.js?v=9';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=10';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=10';
+import { readSpreadsheet } from './sheet/index.js?v=10';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1010,20 +1010,20 @@ async function handleText(text, { spoke = false } = {}) {
                 res.intent = 'draft';
                 res.values = { to: '', text: quoted[1].trim() };
             }
-            let text = res.reply || 'مش فاهم الطلب.';
+            let outText = res.reply || 'مش فاهم الطلب.';
             if (!intro && res.source === 'local') {
                 const why = res.reason || '';
-                if (why === 'no-key') text = 'مش قادر أوصل لأي خدمة دلوقتي. افتح الإعدادات واضغط «اتوصل بحسابك» مرة واحدة، وبعدها هرد على كل حاجة.';
-                else if (why === 'rate') text = 'الخدمة المجانية واقفة دلوقتي (حد الاستخدام). جرّب بعد دقيقة، أو اتوصل بحسابك من الإعدادات.';
-                else if (why === 'timeout') text = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
-                else if (why === 'network' || why === 'error' || why === 'http') text = 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت وجرّب تاني.';
-                else if (why === 'bad-json') text = 'الخدمة ردت برد مش مفهوم. جرّب صياغة تانية.';
+                if (why === 'no-key') outText = 'مش قادر أوصل لأي خدمة دلوقتي. افتح الإعدادات واضغط «اتوصل بحسابك» مرة واحدة، وبعدها هرد على كل حاجة.';
+                else if (why === 'rate') outText = 'الخدمة المجانية واقفة دلوقتي (حد الاستخدام). جرّب بعد دقيقة، أو اتوصل بحسابك من الإعدادات.';
+                else if (why === 'timeout') outText = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
+                else if (why === 'network' || why === 'error' || why === 'http') outText = 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت وجرّب تاني.';
+                else if (why === 'bad-json') outText = 'الخدمة ردت برد مش مفهوم. جرّب صياغة تانية.';
             }
-            if (text === state.lastFallback) {
-                text = 'لسه مش قادر. جرّب بعد شوية أو من الإعدادات اتوصل بحسابك.';
+            if (outText === state.lastFallback) {
+                outText = 'لسه مش قادر. جرّب بعد شوية أو من الإعدادات اتوصل بحسابك.';
             }
-            state.lastFallback = text;
-            bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : text);
+            state.lastFallback = outText;
+            bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
             if (res.source === 'local') status('الرد ده من الفهم المحلي' + (res.reason ? ' (' + res.reason + ')' : ''));
             const ask = intro ? null : document.createElement('button');
             if (ask) {
