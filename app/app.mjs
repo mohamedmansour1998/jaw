@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=52';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=52';
-import { readSpreadsheet } from './sheet/index.js?v=52';
-import { buildXlsx } from './sheet/write.js?v=52';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=53';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=53';
+import { readSpreadsheet } from './sheet/index.js?v=53';
+import { buildXlsx } from './sheet/write.js?v=53';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1158,6 +1158,10 @@ async function handleText(text, { spoke = false } = {}) {
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
+            // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
+            if (/(نافق|نفوق|موت|فاقد)/.test(outText) && /(كويس|تحسن|أحسن|احسن|إيجابي|ايجابي|مبشر)/.test(outText)) {
+                outText = 'الرقم زاد، ونافق أكتر معناه خسارة أكتر مش تحسن. يستاهل تبص على السبب — تهوية، علف، أو تحصين.';
+            }
             if (/^\s*مش عارف[.\s]*$/.test(outText)) outText = 'مش معايا المعلومة دي، قولّي أكتر؟';
             outText = outText.replace(/(مش عارف[،.\s]*){2,}/g, 'مش عارف، ');
             if (/\b(سجلت|حفظت|اتسجل)\b/.test(outText) && res.intent !== 'log') {
