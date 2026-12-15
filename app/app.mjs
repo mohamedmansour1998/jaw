@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=33';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=33';
-import { readSpreadsheet } from './sheet/index.js?v=33';
-import { buildXlsx } from './sheet/write.js?v=33';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=34';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=34';
+import { readSpreadsheet } from './sheet/index.js?v=34';
+import { buildXlsx } from './sheet/write.js?v=34';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -11,7 +11,7 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' }),
+    settings: store.get('settings', { provider: 'kolahm', model: PROVIDERS.kolahm.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
     sheet: null,
     sheetTable: null,
@@ -36,7 +36,11 @@ const state = {
     const s = state.settings || {};
     const spec = PROVIDERS[s.provider];
     if (spec && !spec.keyless && !s.key) {
-        state.settings = { ...s, provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' };
+        state.settings = { ...s, provider: 'kolahm', model: PROVIDERS.kolahm.defaultModel, key: '', baseUrl: '' };
+        store.set('settings', state.settings);
+    }
+    if (s.provider === 'keyless' || s.provider === 'pollinations') {
+        state.settings = { ...s, provider: 'kolahm', model: PROVIDERS.kolahm.defaultModel };
         store.set('settings', state.settings);
     }
 })();

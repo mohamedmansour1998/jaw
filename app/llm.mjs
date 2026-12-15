@@ -40,6 +40,19 @@ export const PROVIDERS = {
             };
         }
     },
+    kolahm: {
+        label: 'كلهم — سيرفر خاص',
+        defaultModel: 'kolahm',
+        keyUrl: '',
+        needsCard: false,
+        keyless: true,
+        notes: 'بيمر على سيرفر كلهم الصغير: مفيش مفتاح في المتصفح، وبيشتغل من أي شبكة. مجاني في الحدود الحالية.',
+        build: ({ system, messages }) => ({
+            url: 'https://kolahm.mohamed18mansour1998.workers.dev/',
+            headers: { 'content-type': 'application/json' },
+            body: { messages: (system ? [{ role: 'system', content: system }] : []).concat(messages) }
+        })
+    },
     keyless: {
         label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (الأساسي)',
         defaultModel: 'auto',
@@ -392,8 +405,9 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 // الواجهة الوحيدة اللي التطبيق بيستخدمها.
 // مفيش سلسلة انتظار: بنبدأ الأول، ولو ما ردّش بسرعة بنبدأ اللي بعده في نفس الوقت،
 // وأول رد سليم بيكسب والباقي بيتلغي. كل محاولة ليها سقف وقت صلب.
-const KEYLESS_ORDER = ['pollinations', 'keyless'];
+const KEYLESS_ORDER = ['kolahm', 'pollinations', 'keyless'];
 const ENDPOINTS = {
+    kolahm: 'https://kolahm.mohamed18mansour1998.workers.dev/',
     keyless: 'https://flm.stonech.at/v1/chat/completions',
     pollinations: 'https://text.pollinations.ai/openai',
     kado: 'https://api.kado.so/v1/chat/completions',
