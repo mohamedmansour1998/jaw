@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=98';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=98';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=98';
-import { readSpreadsheet } from './sheet/index.js?v=98';
-import { buildXlsx } from './sheet/write.js?v=98';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=99';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=99';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=99';
+import { readSpreadsheet } from './sheet/index.js?v=99';
+import { buildXlsx } from './sheet/write.js?v=99';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1242,6 +1242,17 @@ function downloadSheetCsv() {
 }
 
 // ---------- الذكريات: بتفضل بعد ما يقفل التطبيق، وبيشوفها ويمسحها ----------
+// الأساس اللي بيفضل: خبرته وشروطه في الشغل — مرة واحدة، وبيظهر في الإعدادات وبيتقدر يتمسح
+function seedBaseFacts() {
+    if (store.get('seeded', false)) return;
+    const base = [
+        'بيدور على شغل في مصر أو الخليج'
+    ];
+    for (const line of base) if (!state.memories.includes(line)) state.memories.push(line);
+    store.set('memories', state.memories);
+    store.set('seeded', true);
+    paintMemories();
+}
 function addMemories(list) {
     if (!Array.isArray(list) || !list.length) return 0;
     let added = 0;
@@ -1975,7 +1986,7 @@ $('#lockForgot').onclick = lockForgot;
 $('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 $('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 lockBoot();
-setTimeout(function () { store.set('seen', true); }, 1500);
+setTimeout(function () { seedBaseFacts(); store.set('seen', true); }, 1200);
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -2026,7 +2037,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=98'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=99'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2102,7 +2113,6 @@ async function linkAnswer(text, url) {
     j = Object.assign({}, j || {}, { text: pageText });
     const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc|مطلوب)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
     const ask = isJob
-        ? 'المستخدم بعتلك لينك وظيفة ومحتاج قرار. اللي فاكره عنه: ' + (factsBlock() || 'مفيش') + '\n\n' + (fromSearch ? 'دي نتيجة بحث عن اللينك (الصفحة نفسها مش مسموح تفتح):\n' : 'نص الصفحة:\n') + pageText + '\n\nاكتب الرد بالمصري بالشكل ده بالظبط: أول سطر حكمك «تنفعه ولا لأ» والسبب من خبرته في جملتين، حتى لو المعلومات قليلة — ادّي رأيك وقول في نص سطر إيه اللي مش واضح. بعدين ٣ نقط بأهم اللي مطلوب. بعدين سطر فيه ---إيميل--- وبعده إيميل تقديم قصير ٤ سطور جاهز يتبعت باسمه. ممنوع تماماً تقول «محتاج تفاصيل أكتر» أو تسأله سؤال.'
         : 'لخص الصفحة دي بالمصري في ٥ نقط قصيرة، ولو فيها أرقام أو أسعار اذكرها زي ما هي:\n' + j.text;
     let reply = '';
     try { reply = await chatReply({ text: ask, history: [], memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 25000 }); } catch (e) { reply = ''; }
