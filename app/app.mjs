@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=87';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=87';
-import { readSpreadsheet } from './sheet/index.js?v=87';
-import { buildXlsx } from './sheet/write.js?v=87';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=88';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=88';
+import { readSpreadsheet } from './sheet/index.js?v=88';
+import { buildXlsx } from './sheet/write.js?v=88';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -232,7 +232,13 @@ async function fetchWorkerImage(prompt) {
         try { const blob = await res.blob(); if (blob && blob.size > 2000) return { ok: true, blob: blob }; } catch (e) {}
         return { ok: false, why: 'blob' };
     }
-    return { ok: false, why: 'http' + res.status };
+    let why = 'http' + res.status;
+    try {
+        const j = await res.json();
+        if (j && /neuron/i.test(String(j.msg || ''))) why = 'quota';
+        else if (j && j.error) why = String(j.error);
+    } catch (e) {}
+    return { ok: false, why: why };
 }
 async function imageAnswer(text) {
     const thinking = bubble('•••', 'card think');
@@ -249,6 +255,7 @@ async function imageAnswer(text) {
     if (!en) en = text;
     // الأول سيرفر كلهم (Workers AI): صور ورا بعض من غير استنى
     let got = await fetchWorkerImage(en.slice(0, 300));
+    const firstWhy = got.why || '';
     if (!got.ok) got = await fetchWorkerImage(en.slice(0, 300));
     if (!got.ok) {
         // الاحتياطي: بوليناشنز، بفاصل 20 ثانية عشان ما يرفضش
@@ -265,7 +272,8 @@ async function imageAnswer(text) {
     }
     stop();
     if (!got.ok) {
-        bubble('الصورة ما طلعتش، الخدمة مشغولة دلوقتي. تحب أجرّب تاني؟');
+        if (firstWhy === 'quota') bubble('الصور بتاعت النهاردة خلصت (الحد اليومي). بترجع تاني بعد نص الليل.');
+        else bubble('الصورة ما طلعتش، الخدمة مشغولة دلوقتي. تحب أجرّب تاني؟');
         rememberTurn(text, 'الصورة ما طلعتش');
         return;
     }
