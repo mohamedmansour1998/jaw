@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=20';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=20';
-import { readSpreadsheet } from './sheet/index.js?v=20';
-import { buildXlsx } from './sheet/write.js?v=20';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=21';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=21';
+import { readSpreadsheet } from './sheet/index.js?v=21';
+import { buildXlsx } from './sheet/write.js?v=21';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -961,7 +961,7 @@ async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
     state.busy = true;
     bubble(text, 'card me');
-    const thinking = bubble('بفكر…');
+    const thinking = bubble('بفكر…', 'card think');
     const thinkStart = Date.now();
     const thinkTick = setInterval(() => {
         const s = Math.round((Date.now() - thinkStart) / 1000);
