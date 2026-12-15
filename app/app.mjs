@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=55';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=55';
-import { readSpreadsheet } from './sheet/index.js?v=55';
-import { buildXlsx } from './sheet/write.js?v=55';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=56';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=56';
+import { readSpreadsheet } from './sheet/index.js?v=56';
+import { buildXlsx } from './sheet/write.js?v=56';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -740,6 +740,8 @@ function opinionFromRecords(text) {
     }
     for (const r of (state.rows || [])) recs.push({ n: Number(r.amount || 0), f: r.field, when: 'اتسجل' });
     if (!recs.length) return '';
+    const dayRank = (w) => (w === 'امبارح' ? 0 : 1);
+    recs.sort((a, b) => dayRank(a.when) - dayRank(b.when));
     const badUp = (f) => f === 'dead';
     const last = recs[recs.length - 1];
     const prev = recs.find((x) => x !== last && x.f === last.f && x.when !== last.when);
@@ -1093,6 +1095,51 @@ function fireReminder(r) {
     } catch {}
 }
 
+// ---------- مسودة الرسالة: بتفضل مسودة لحد ما هو يبعت ----------
+function showDraftCard(v0) {
+    const v = { ...v0, text: cleanDraft(v0 && v0.text) };
+    if (!v.text) {
+        bubble('مش واضح نص الرسالة. قولّي أكتب إيه بالظبط؟');
+        return false;
+    }
+    const card = bubble(`مسودة رسالة${v.to ? ' لـ' + v.to : ''}:\n\n${v.text}\n\nمفيش حاجة هتطلع من التليفون غير لما تضغط «ابعت».`);
+    const row = document.createElement('div');
+    row.className = 'row';
+    const send = document.createElement('button');
+    send.className = 'act';
+    send.textContent = 'ابعت';
+    const copy = document.createElement('button');
+    copy.className = 'alt';
+    copy.textContent = 'انسخ';
+    const cancel = document.createElement('button');
+    cancel.className = 'alt';
+    cancel.textContent = 'ألغِ';
+    send.onclick = async () => {
+        try {
+            if (navigator.share) {
+                await navigator.share({ text: v.text });
+                card.textContent = 'اتفتح اختيار التطبيق اللي هيتبعت منه.';
+            } else {
+                await navigator.clipboard.writeText(v.text);
+                card.textContent = 'اتنسخت. الصقها في واتساب أو أي تطبيق.';
+            }
+            state.pendingDraft = '';
+            row.remove();
+        } catch (e) {
+            if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة. جرّب تاني.', true);
+        }
+    };
+    copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(v.text); card.textContent = 'اتنسخت.'; state.pendingDraft = ''; row.remove(); }
+        catch { status('النسخ مش راضي يشتغل.', true); }
+    };
+    cancel.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتبعتت.'; state.pendingDraft = ''; row.remove(); };
+    row.append(send, copy, cancel);
+    $('#log').appendChild(row);
+    state.pendingDraft = v.text;
+    return true;
+}
+
 // ---------- المسار الأساسي ----------
 async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
@@ -1207,46 +1254,11 @@ async function handleText(text, { spoke = false } = {}) {
         } else if (res.intent === 'plan') {
             await runPlan(res.values.steps);
         } else if (res.intent === 'draft') {
-            const v = { ...res.values, text: cleanDraft(res.values && res.values.text) };
-            if (!v.text) {
-                bubble('مش واضح نص الرسالة. قولّي أكتب إيه بالظبط؟');
+            if (!showDraftCard(res.values)) {
                 state.busy = false;
                 paintStarters();
                 return;
             }
-            const card = bubble(`مسودة رسالة${v.to ? ' لـ' + v.to : ''}:\n\n${v.text}\n\nمفيش حاجة هتطلع من التليفون غير لما تضغط «ابعت».`);
-            const row = document.createElement('div');
-            row.className = 'row';
-            const send = document.createElement('button');
-            send.className = 'act';
-            send.textContent = 'ابعت';
-            const copy = document.createElement('button');
-            copy.className = 'alt';
-            copy.textContent = 'انسخ';
-            const cancel = document.createElement('button');
-            cancel.className = 'alt';
-            cancel.textContent = 'ألغِ';
-            send.onclick = async () => {
-                try {
-                    if (navigator.share) {
-                        await navigator.share({ text: v.text });
-                        card.textContent = 'اتفتح اختيار التطبيق اللي هيتبعت منه.';
-                    } else {
-                        await navigator.clipboard.writeText(v.text);
-                        card.textContent = 'اتنسخت. الصقها في واتساب أو أي تطبيق.';
-                    }
-                    row.remove();
-                } catch (e) {
-                    if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة. جرّب تاني.', true);
-                }
-            };
-            copy.onclick = async () => {
-                try { await navigator.clipboard.writeText(v.text); card.textContent = 'اتنسخت.'; row.remove(); }
-                catch { status('النسخ مش راضي يشتغل.', true); }
-            };
-            cancel.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتبعتت.'; row.remove(); };
-            row.append(send, copy, cancel);
-            $('#log').appendChild(row);
         } else if (res.intent === 'remind') {
             const r = setReminder(res.values);
             const mins = res.values.minutes;
@@ -1272,6 +1284,9 @@ async function handleText(text, { spoke = false } = {}) {
             const deadWord = /(نافق|نفوق|نفق|موت|مات|فاقد)/.test(bOut);
             const praise = /(كويس|تحسن|احسن|إيجابي|ايجابي|مبشر|انتاجية كويسة|انتاجيه كويسه)/.test(bOut);
             const wentDown = /(قل|اقل|انخفض|نزل|وطي)/.test(bOut);
+            if (/(نضيف|نزود|نرفع|زياده|زيادة)/.test(bOut) && /(نافق|نفوق|موت)/.test(bOut)) {
+                outText = 'مش هخطط لزيادة النافق. النافق بيتقلل بالتهوية والعلف والتحصين. تحب أراجع معاك أرقام اليوم؟';
+            }
             if (deadWord && praise && !wentDown) {
                 outText = 'الرقم زاد، ونافق أكتر معناه خسارة أكتر مش تحسن. يستاهل تبص على السبب — تهوية، علف، أو تحصين.';
             }
@@ -1293,6 +1308,14 @@ async function handleText(text, { spoke = false } = {}) {
                 outText = 'لسه مش قادر أرد دلوقتي. جرّب تاني بعد لحظات.';
             }
             state.lastFallback = outText;
+            if (!intro && (askedToWrite || state.pendingDraft)) {
+                if (showDraftCard({ to: '', text: outText })) {
+                    rememberTurn(text, 'مسودة رسالة جاهزة، مستنية موافقته.');
+                    state.busy = false;
+                    paintStarters();
+                    return;
+                }
+            }
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
             rememberTurn(text, intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
             if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز، من غير ما يوصل لخدمة.');
