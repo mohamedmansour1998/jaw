@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=91';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=91';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=91';
-import { readSpreadsheet } from './sheet/index.js?v=91';
-import { buildXlsx } from './sheet/write.js?v=91';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=92';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=92';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=92';
+import { readSpreadsheet } from './sheet/index.js?v=92';
+import { buildXlsx } from './sheet/write.js?v=92';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1338,18 +1338,52 @@ async function handleText(text, { spoke = false } = {}) {
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
         }
+        // «اعملي ريكورد» / «سجل صوتي»: بنفتح المكالمة اللي بتسجل وبتسمع
+        if (/(ريكورد|ريكورد|تسجيل صوتي|سجل صوتي|سجّل صوتي|سجلني|سجل لى صوت|اسجل صوتي)/.test(bare(text))) {
+            stopThinking();
+            state.busy = false;
+            bubble('تمام، بسمعك دلوقتي. اتكلم عادي وأنا هرد عليك.');
+            setTimeout(function () { try { $('#mic').click(); } catch (e) {} }, 300);
+            paintStarters();
+            return;
+        }
+        // عدّ: بنعد بنفسنا على طول
+        const countM = /(?:تعد|اعد|عدّ|عد)\s*(?:لحد|ل|حتى)\s*(\d+|[٠-٩]+|كام|كم)/.exec(bare(text));
+        if (countM && /(تعد|اعد|عدّ)/.test(bare(text))) {
+            stopThinking();
+            const words = ['واحد', 'اتنين', 'تلاتة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'تمانية', 'تسعة', 'عشرة'];
+            let n = 10;
+            const raw = countM[1];
+            if (/^\d+$/.test(raw)) n = Math.min(50, Math.max(1, parseInt(raw, 10)));
+            else if (/^[٠-٩]+$/.test(raw)) n = Math.min(50, Math.max(1, parseInt(raw.replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }), 10)));
+            const out = [];
+            for (let i = 1; i <= n; i++) out.push(i <= 10 ? words[i - 1] : String(i));
+            const body = 'أعدّ عادي: ' + out.join('، ') + (n === 10 ? '. وتقدر تقولي لحد كام بالظبط.' : '.');
+            bubble(body);
+            rememberTurn(text, body);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         // سؤال محتاج الدنيا برة: بندور فعلاً، ولو البحث فشل بنقول كده وما بنخترعش
         const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي)/.test(bare(text));
         if (webWanted && !/^(ازيك|عامل ايه|صباح|مساء)/.test(bare(text))) {
             thinking.textContent = 'بدور على النت…';
-            const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
-            stopThinking();
+            // البحث له سقف وقت صلب: لو اتأخر، بنرد من الموديل نفسه بدل ما نفضل واقفين
+            const w = await Promise.race([
+                webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 }),
+                new Promise(function (r) { setTimeout(function () { r({ ok: false, reason: 'slow' }); }, 20000); })
+            ]);
             if (w.ok) {
+                stopThinking();
                 bubble(w.answer);
                 if (w.sources && w.sources.length) sourcesBlock(w.sources);
                 rememberTurn(text, w.answer);
             } else {
-                bubble('دورت على النت ومفيش نتيجة أستند عليها. مش هخترع معلومة؛ قولّي السؤال بطريقة تانية أو أسألك في حاجة تانية.');
+                const fb = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 14000 }).catch(function () { return ''; });
+                stopThinking();
+                const line = 'دورت على النت ومفيش حاجة أقدر أستند عليها. ';
+                bubble(fb ? line + String(fb).trim() : line + 'قولّي السؤال بطريقة تانية.');
                 rememberTurn(text, 'مفيش نتيجة بحث.');
             }
             state.busy = false;
@@ -1414,7 +1448,7 @@ async function handleText(text, { spoke = false } = {}) {
         const structured = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى|اكتب رسالة|اكتب رساله|ابعت|سجل|سجللي|لخصلي|لخص لى|اللي اتسجل|سجلي|اعمل خطة|اعمل خطه|نظملي|نظم لى)/.test(bare(text));
         if (!structured) {
             const webNeeded = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bare(text));
-            const deflectRe = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خارج تخصصي|مش تخصصي|خد بالك من نفسك، ولو تحب نحكي|مش هقول حاجة مش من كلامك)/;
+            const deflectRe = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خارج تخصصي|مش تخصصي|خد بالك من نفسك، ولو تحب نحكي|مش هقول حاجة مش من كلامك|أنا كمبيوتر|انا كمبيوتر|مساعد نصي|كل كلامنا كتابة|شغال لوحدي|معذرة|ما أقدرش|ما اقدرش|نموذج لغوي|أنا برنامج)/;
             let outText = '';
             let searchCtx = '';
             if (webNeeded) {
@@ -1452,6 +1486,13 @@ async function handleText(text, { spoke = false } = {}) {
                 const parts2 = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
                 const kept2 = parts2.filter(function (one) { return !factGuard(text, one); });
                 outText = kept2.length ? kept2.join(' ').trim() : '';
+            }
+            // كلام عن نفسها كجهاز أو إنها مش قادرة مبيوصلش للمستخدم
+            if (outText) {
+                const metaRe = /(أنا كمبيوتر|انا كمبيوتر|مساعد نصي|كل كلامنا كتابة|شغال لوحدي|نموذج لغوي|أنا برنامج|معذرة)/;
+                const parts3 = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
+                const kept3 = parts3.filter(function (one) { return !metaRe.test(one); });
+                if (kept3.length) outText = kept3.join(' ').trim();
             }
             stopThinking();
             if (!outText) outText = 'مش قادر أجيب إجابة على السؤال ده دلوقتي. جرّب تسألني تاني بعد شوية.';
@@ -1787,7 +1828,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=91'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=92'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
