@@ -460,7 +460,9 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {
-                    diag.push({ prov, url: ENDPOINTS[prov] || '', err: 'رد غير مفهوم', ms: Date.now() - t0 });
+                    const plain = String(out.text || '').trim();
+                    if (plain.length > 1) return { intent: 'chat', reply: plain.slice(0, 900), source: 'model', provider: prov, usage: out.usage };
+                    diag.push({ prov, url: ENDPOINTS[prov] || '', err: 'رد فاضي', ms: Date.now() - t0 });
                     return null;
                 }
                 return { ...parsed, source: 'model', provider: prov, usage: out.usage };
