@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=97';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=97';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=97';
-import { readSpreadsheet } from './sheet/index.js?v=97';
-import { buildXlsx } from './sheet/write.js?v=97';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=98';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=98';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=98';
+import { readSpreadsheet } from './sheet/index.js?v=98';
+import { buildXlsx } from './sheet/write.js?v=98';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1462,9 +1462,12 @@ async function handleText(text, { spoke = false } = {}) {
                     .replace(/^بيحاول يبطل\s+/, 'وبتحاول تبطل ')
                     .replace(/^بيكتب\s+/, 'وبتكتب ');
             };
+            const seenBefore = store.get('seen', false);
             const body = known.length
                 ? 'فاكر طبعاً ' + known.map(toYou).join('، ') + '.'
-                : 'لسه مفيش حاجة عنك. قولّي اسمك وبتشتغل في إيه وأنا هفتكرها.';
+                : (seenBefore
+                    ? 'ذاكرتي على الجهاز ده اتسمحت، فمش فاكر حاجة عنك دلوقتي ومش هخترع. قولّي اسمك وبتشتغل في إيه وأنا هحفظهم تاني.'
+                    : 'لسه مفيش حاجة عنك. قولّي اسمك وبتشتغل في إيه وأنا هفتكرها.');
             bubble(body);
             rememberTurn(text, body);
             state.busy = false;
@@ -1622,7 +1625,7 @@ async function handleText(text, { spoke = false } = {}) {
             }
             // كلام عن نفسها كجهاز أو إنها مش قادرة مبيوصلش للمستخدم
             if (outText) {
-                const metaRe = /(أنا كمبيوتر|انا كمبيوتر|مساعد نصي|كل كلامنا كتابة|شغال لوحدي|نموذج لغوي|أنا برنامج|معذرة)/;
+                const metaRe = /(أنا كمبيوتر|انا كمبيوتر|مساعد نصي|كل كلامنا كتابة|شغال لوحدي|نموذج لغوي|أنا برنامج|معذرة|محتاج تفاصيل أكتر|محتاج تفاصيل اكتر)/;
                 const parts3 = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
                 const kept3 = parts3.filter(function (one) { return !metaRe.test(one); });
                 if (kept3.length) outText = kept3.join(' ').trim();
@@ -1972,6 +1975,7 @@ $('#lockForgot').onclick = lockForgot;
 $('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 $('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 lockBoot();
+setTimeout(function () { store.set('seen', true); }, 1500);
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -2022,7 +2026,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=97'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=98'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2071,22 +2075,34 @@ async function linkAnswer(text, url) {
     const think = bubble('•••', 'card think');
     const stop = function () { try { think.remove(); } catch (e) {} };
     let j = null;
+    let pageText = '';
+    let fromSearch = false;
     try {
         const res = await fetch(WORKER_BASE + '/fetch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: url }) });
         j = await res.json().catch(function () { return null; });
-        if (!res.ok || !j || !j.text) {
-            stop();
-            bubble('اللينك مش راضي يتفتح (' + ((j && j.error) || ('http' + res.status)) + ').');
-            return;
+        if (res.ok && j && j.text) {
+            pageText = j.text;
+        } else {
+            const slug = decodeURIComponent(String(url).split('?')[0].split('/').filter(Boolean).pop() || '').replace(/[-_+]+/g, ' ').slice(0, 120);
+            const w = await webAnswer({ question: slug, baseUrl: state.settings.baseUrl, timeoutMs: 20000 });
+            if (!w.ok || !w.answer) {
+                stop();
+                bubble('اللينك مش راضي يتفتح (' + ((j && j.error) || ('http' + res.status)) + ')، ودورت عليه في البحث ومفيش حاجة أقدر أستند عليها. ابعتلي نص الوظيفة أو لينك تاني.');
+                return;
+            }
+            pageText = w.answer;
+            fromSearch = true;
+            if (w.sources && w.sources.length) state.lastSources = w.sources;
         }
     } catch (e) {
         stop();
         bubble('اللينك مش راضي يتفتح دلوقتي.');
         return;
     }
-    const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
+    j = Object.assign({}, j || {}, { text: pageText });
+    const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc|مطلوب)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
     const ask = isJob
-        ? 'المستخدم بعتلك لينك وظيفة ومحتاج قرار. اللي فاكره عنه: ' + (factsBlock() || 'مفيش') + '\n\nنص الصفحة:\n' + j.text + '\n\nاكتب الرد بالمصري بالشكل ده بالظبط، وممنوع تسأله أي سؤال وممنوع تقول إنك مش عارف: أول سطر حكمك «تنفعه ولا لأ» والسبب من خبرته في جملتين. بعدين ٣ نقط بأهم اللي مطلوب في الوظيفة. بعدين سطر فيه ---إيميل--- وبعده إيميل تقديم قصير ٤ سطور جاهز يتبعت باسمه.'
+        ? 'المستخدم بعتلك لينك وظيفة ومحتاج قرار. اللي فاكره عنه: ' + (factsBlock() || 'مفيش') + '\n\n' + (fromSearch ? 'دي نتيجة بحث عن اللينك (الصفحة نفسها مش مسموح تفتح):\n' : 'نص الصفحة:\n') + pageText + '\n\nاكتب الرد بالمصري بالشكل ده بالظبط: أول سطر حكمك «تنفعه ولا لأ» والسبب من خبرته في جملتين، حتى لو المعلومات قليلة — ادّي رأيك وقول في نص سطر إيه اللي مش واضح. بعدين ٣ نقط بأهم اللي مطلوب. بعدين سطر فيه ---إيميل--- وبعده إيميل تقديم قصير ٤ سطور جاهز يتبعت باسمه. ممنوع تماماً تقول «محتاج تفاصيل أكتر» أو تسأله سؤال.'
         : 'لخص الصفحة دي بالمصري في ٥ نقط قصيرة، ولو فيها أرقام أو أسعار اذكرها زي ما هي:\n' + j.text;
     let reply = '';
     try { reply = await chatReply({ text: ask, history: [], memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 25000 }); } catch (e) { reply = ''; }
