@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=83';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=83';
-import { readSpreadsheet } from './sheet/index.js?v=83';
-import { buildXlsx } from './sheet/write.js?v=83';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=84';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=84';
+import { readSpreadsheet } from './sheet/index.js?v=84';
+import { buildXlsx } from './sheet/write.js?v=84';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -203,6 +203,17 @@ function imageCard(url) {
     return { card: d, img: im };
 }
 let lastImageAt = 0;
+async function fetchImageBlob(url) {
+    let res;
+    try { res = await fetch(url, { cache: 'no-store' }); } catch (e) { return { ok: false, why: 'net' }; }
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.indexOf('image/') === 0) {
+        try { const blob = await res.blob(); if (blob && blob.size > 2000) return { ok: true, blob: blob }; } catch (e) {}
+        return { ok: false, why: 'blob' };
+    }
+    const ra = parseInt(res.headers.get('retry-after') || '0', 10);
+    return { ok: false, why: 'http' + res.status, retryAfter: isNaN(ra) ? 0 : ra };
+}
 async function imageAnswer(text) {
     const thinking = bubble('•••', 'card think');
     const stop = function () { try { thinking.remove(); } catch (e) {} };
@@ -216,25 +227,26 @@ async function imageAnswer(text) {
     } catch (e) { en = ''; }
     en = String(en || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
     if (!en) en = text;
-    // الخدمة المجانية بتدي صورة كل 45 ثانية بس، وإلا بترجّع صورة إعلان بدل الصورة
-    const gap = 45000 - (Date.now() - lastImageAt);
-    if (gap > 0 && gap < 45000) await new Promise(function (r) { setTimeout(r, gap); });
+    const base = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
+    // الخدمة المجانية بترفض بسرعة محددة، فبنسأل عن الصورة الأول وبنستنى لو قالت استنى
+    const gap = 20000 - (Date.now() - lastImageAt);
+    if (gap > 0 && gap < 20000) await new Promise(function (r) { setTimeout(r, gap); });
     lastImageAt = Date.now();
-    const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
-    const made = imageCard(url);
-    const ok = await new Promise(function (resolve) {
-        const done = function (v) { resolve(v); };
-        made.img.onload = function () { done(true); };
-        made.img.onerror = function () { done(false); };
-        setTimeout(function () { done(made.img.naturalWidth > 0); }, 25000);
-    });
+    let got = await fetchImageBlob(base);
+    if (!got.ok && got.retryAfter && got.retryAfter <= 60) {
+        await new Promise(function (r) { setTimeout(r, (got.retryAfter + 1) * 1000); });
+        lastImageAt = Date.now();
+        got = await fetchImageBlob(base);
+    }
     stop();
-    if (!ok) {
-        try { made.card.remove(); } catch (e) {}
-        bubble('الصورة ما طلعتش. تحب أجرّب تاني؟');
+    if (!got.ok) {
+        bubble('الصورة ما طلعتش، الخدمة مشغولة دلوقتي. تحب أجرّب تاني؟');
         rememberTurn(text, 'الصورة ما طلعتش');
         return;
     }
+    const objUrl = URL.createObjectURL(got.blob);
+    const made = imageCard(objUrl);
+    made.img.onerror = function () { try { made.card.remove(); } catch (e) {} bubble('الصورة ما طلعتش. تحب أجرّب تاني؟'); };
     rememberTurn(text, 'صورة');
     return;
 }
