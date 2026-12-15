@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=49';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=49';
-import { readSpreadsheet } from './sheet/index.js?v=49';
-import { buildXlsx } from './sheet/write.js?v=49';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=50';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=50';
+import { readSpreadsheet } from './sheet/index.js?v=50';
+import { buildXlsx } from './sheet/write.js?v=50';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1215,12 +1215,19 @@ async function handleText(text, { spoke = false } = {}) {
 }
 
 // ذاكرة المحادثة: آخر الأدوار، عشان يفتكر من غير ما يعيد السؤال، وتفضل بعد إعادة التحميل
+// حقائق شخصية واضحة بتتحول لذكرى دايمة، عشان تفضل حتى لو المحادثة طالت
+function rememberFacts(userText) {
+    const m = /(اخويا|أخويا|ابويا|أبويا|امى|أمي|مراتى|مراتي|صاحبى|صاحبي|ابنى|ابني|ابنتى|ابنتي)\s+(?:اسمه|اسمها)\s+([^\s،,.؟!]{2,20})/.exec(String(userText || ''));
+    if (!m) return;
+    addMemories([`${m[1]} اسمه ${m[2]}`]);
+}
 function rememberTurn(userText, replyText) {
     const clean = String(replyText || '').trim().slice(0, 600);
     if (!userText || !clean) return;
+    rememberFacts(userText);
     state.history.push({ role: 'user', content: String(userText).slice(0, 500) });
     state.history.push({ role: 'assistant', content: clean });
-    if (state.history.length > 28) state.history = state.history.slice(-28);
+    if (state.history.length > 40) state.history = state.history.slice(-40);
     store.set('history', state.history);
 }
 
