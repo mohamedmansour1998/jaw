@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=62';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=62';
-import { readSpreadsheet } from './sheet/index.js?v=62';
-import { buildXlsx } from './sheet/write.js?v=62';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=63';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=63';
+import { readSpreadsheet } from './sheet/index.js?v=63';
+import { buildXlsx } from './sheet/write.js?v=63';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -732,7 +732,9 @@ function parseLogRecord(text) {
 // «رأيك ايه في الرقم ده»: الاتجاه من السجل، والنافق الزيادة فيه مش تحسن
 function opinionFromRecords(text) {
     const t = bare(text);
-    if (!/(رايك|رأيك|ايه راي|إيه رأي|ده كويس|كده كويس|تحسن|احسن|أحسن)/.test(t)) return '';
+    // لازم يكون بيسأل عن رقم أو عن حاجة اتسجلت، مش أي سؤال رأي
+    if (!/(رايك|رأيك|ايه راي|إيه رأي)/.test(t)) return '';
+    if (!/(الرقم|النافق|النفوق|العلف|الوزن|الدواء|ده|دا|كده|المعدل)/.test(t)) return '';
     const recs = [];
     for (const h of (state.heard || [])) {
         const m = /(\d+(?:[.,]\d+)?)\s*(نافق|نفوق|نفق|موت|مات|علف|وزن|دواء)/.exec(bare(h.what));
@@ -1125,6 +1127,10 @@ function factGuard(userText, reply) {
     // الرد اللي بيرمي بلوك الحقايق زي ما هو مش كلام، ده تسريب
     if (/(حاجات قالها عن نفسه|ارقام قالها في المحادثة|أرقام قالها في المحادثة|اللي اتسجل فعلا|اللي اتسجل فعلاً|مفيش تسجيلات في التطبيق)/.test(r)) {
         return 'مش هقول حاجة مش من كلامك. قولّي تاني وأنا أرد عليك.';
+    }
+    // الهزار مايبقاش على حساب أرقام شغله
+    if (/(ضحك|نكتة|نكته|هزار|فرفش)/.test(u) && FARM_WORDS.test(r)) {
+        return 'مش هعمل هزار بأرقام شغلك. تحب أقولك حاجة تانية؟';
     }
     if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|في شارع)/.test(r)) {
         return 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
