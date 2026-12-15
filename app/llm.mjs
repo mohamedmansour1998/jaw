@@ -59,7 +59,7 @@ export const PROVIDERS = {
     },
     pollinations: {
         label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (Pollinations)',
-        defaultModel: 'openai-fast',
+        defaultModel: 'openai',
         keyUrl: '',
         needsCard: false,
         keyless: true,
@@ -67,7 +67,7 @@ export const PROVIDERS = {
         build: ({ model, system, messages }) =>
             openaiStyle('https://text.pollinations.ai/openai')({
                 apiKey: 'none',
-                model: model || 'openai-fast',
+                model: model || 'openai',
                 system,
                 messages
             })
