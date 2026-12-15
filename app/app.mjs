@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=30';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=30';
-import { readSpreadsheet } from './sheet/index.js?v=30';
-import { buildXlsx } from './sheet/write.js?v=30';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=31';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=31';
+import { readSpreadsheet } from './sheet/index.js?v=31';
+import { buildXlsx } from './sheet/write.js?v=31';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -720,6 +720,32 @@ function cycleText() {
 // اسم الحاجة زي ما المستخدم بيقولها، من غير ما نفترض مجال شغل
 const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
 const REASON_AR = { 'no-key': 'من غير مفتاح', rate: 'حد الاستخدام', timeout: 'الخدمة بطيئة', network: 'النت', http: 'الخدمة', 'bad-json': 'رد غير مفهوم', 'bad-key': 'المفتاح' };
+
+// سبب الفشل بجملة عربية قصيرة، وفيها الحقيقة: كود الرفض أو نوع الخطأ
+function failureLine(diag) {
+    const d = diag || [];
+    const refused = d.find((x) => x.status);
+    const slow = d.find((x) => x.kind === 'timeout');
+    const net = d.find((x) => x.kind === 'network');
+    const garbage = d.find((x) => x.kind === 'bad-json' || x.err);
+    if (refused) return `مش قادر أرد دلوقتي: الخدمة رفضت الطلب (${refused.status}).`;
+    if (slow) return 'مش قادر أرد دلوقتي: الخدمة مردتش في الوقت.';
+    if (net) return 'مش قادر أرد دلوقتي: مفيش اتصال بالسيرفر.';
+    if (garbage) return 'مش قادر أرد دلوقتي: الخدمة ردت برد مش مفهوم.';
+    return 'مش قادر أرد دلوقتي: الخدمة مردتش.';
+}
+// سجل مضغوط يتنسخ بضغطة، من غير أي تفاصيل داخلية
+function diagText(diag) {
+    const lines = ['كلهم v' + BUILD + ' — ' + new Date().toLocaleString('ar-EG')];
+    (diag || []).forEach((d, i) => {
+        const why = d.status ? 'HTTP ' + d.status
+            : d.kind === 'timeout' ? 'مفيش رد في 6 ثانية'
+            : d.kind === 'network' ? 'فشل الاتصال'
+            : (d.err || d.kind || 'فشل');
+        lines.push(`${i + 1}) ${d.prov} — ${d.url || ''} — ${why} — ${d.ms}ms`);
+    });
+    return lines.join('\n');
+}
 function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
 // الحاجة والعنبر في جملة عربية، من غير شرطة مائلة ولا اسم إنجليزي
 function fieldPhrase(f, house) { const l = fieldLabel(f); return house ? `${l} في عنبر ${house}` : l; }
@@ -1125,6 +1151,7 @@ async function handleText(text, { spoke = false } = {}) {
                 else if (why === 'timeout') outText = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
                 else if (why === 'network' || why === 'error' || why === 'http') outText = 'الخدمة اللي على النت مش راضية ترد دلوقتي. أنا شغال من غيرها، فاسألني تاني بعد شوية أو قولّي حاجة أقدر أعملها على الجهاز.';
                 else if (why === 'bad-json') outText = 'الخدمة ردت برد مش مفهوم. جرّب صياغة تانية.';
+                else if (why === 'all-failed') outText = failureLine(res.diag) + ' جرّب تاني بعد شوية.';
             }
             if (outText === state.lastFallback) {
                 outText = 'لسه مش قادر. جرّب بعد شوية أو من الإعدادات اتوصل بحسابك.';
@@ -1160,6 +1187,20 @@ async function handleText(text, { spoke = false } = {}) {
                 ask.disabled = false;
             };
             if (ask) $('#log').appendChild(ask);
+            // زرار واحد ينسخ سبب الفشل، عشان يبعته لمحمد في ضغطة
+            if (res.source === 'local' && res.diag && res.diag.length) {
+                const whyBtn = document.createElement('button');
+                whyBtn.className = 'act';
+                whyBtn.textContent = 'ابعتلي السبب';
+                whyBtn.style.marginTop = '6px';
+                whyBtn.onclick = async () => {
+                    try {
+                        await navigator.clipboard.writeText(diagText(res.diag));
+                        whyBtn.textContent = 'اتنسخ — ابعته لمحمد';
+                    } catch { whyBtn.textContent = 'النسخ مش راضي يشتغل'; }
+                };
+                $('#log').appendChild(whyBtn);
+            }
             }
         }
     } catch (e) {

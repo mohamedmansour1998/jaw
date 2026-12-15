@@ -386,13 +386,26 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
     return { text: out.text.trim(), sources: out.sources || [], usage: out.usage };
 }
 
-// الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
-// مزوّدين بلا مفتاح: لو الأول وقع نجرب التاني قبل ما نرجع للمحلي
-const KEYLESS_ORDER = ['keyless', 'pollinations'];
+// الواجهة الوحيدة اللي التطبيق بيستخدمها.
+// مفيش سلسلة انتظار: بنبدأ الأول، ولو ما ردّش بسرعة بنبدأ اللي بعده في نفس الوقت،
+// وأول رد سليم بيكسب والباقي بيتلغي. كل محاولة ليها سقف وقت صلب.
+const KEYLESS_ORDER = ['pollinations', 'keyless'];
+const ENDPOINTS = {
+    keyless: 'https://flm.stonech.at/v1/chat/completions',
+    pollinations: 'https://text.pollinations.ai/openai',
+    kado: 'https://api.kado.so/v1/chat/completions',
+    gemini: 'https://generativelanguage.googleapis.com/v1beta/models',
+    groq: 'https://api.groq.com/openai/v1/chat/completions',
+    openrouter: 'https://openrouter.ai/api/v1/chat/completions',
+    anthropic: 'https://api.anthropic.com/v1/messages',
+    openaiCompatible: 'قاعدة المستخدم'
+};
+const ATTEMPT_MS = 6000;   // أقصى وقت لمحاولة واحدة
+const STAGGER_MS = 1200;   // بعدها نبدأ اللي بعده بالتوازي
+
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
-    // مفيش مفتاح والمزوّد محتاج مفتاح: بنجرّب المجاني بدل ما نرجع فاضي
     const needsKey = !spec || (!apiKey && !spec.keyless);
     const system = SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : '') + (memories && memories.length ? '\n\nاللي انت فاكره عنه:\n' + memories.map((m) => '- ' + m).join('\n') : '');
     let chain = [provider];
@@ -400,27 +413,69 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
         chain = KEYLESS_ORDER.slice();
     } else if (spec && spec.keyless) {
         const i = KEYLESS_ORDER.indexOf(provider);
-        chain = KEYLESS_ORDER.slice(i).concat(KEYLESS_ORDER.slice(0, i));
+        chain = i < 0 ? [provider].concat(KEYLESS_ORDER) : KEYLESS_ORDER.slice(i).concat(KEYLESS_ORDER.slice(0, i));
     }
-    let lastErr = null;
-    const budget = Date.now() + (timeoutMs || 12000);
-    for (const prov of chain) {
-        const remaining = budget - Date.now();
-        if (remaining < 1500) { lastErr = { kind: 'timeout' }; break; }
-        try {
-            const out = await complete({
+    const cap = Math.max(4000, Math.min(Number(timeoutMs) || 12000, 12000));
+    const diag = [];
+    return await new Promise((resolve) => {
+        let settled = false;
+        let next = 0;
+        let finished = 0;
+        const timers = [];
+        const stopAll = () => { timers.forEach(clearTimeout); timers.length = 0; };
+        const finishLocal = () => {
+            if (settled) return;
+            settled = true;
+            stopAll();
+            resolve({ ...local, source: 'local', reason: 'all-failed', diag });
+        };
+        const launch = () => {
+            if (settled || next >= chain.length) return;
+            const prov = chain[next++];
+            const t0 = Date.now();
+            const startedAt = t0;
+            const attempt = complete({
                 provider: prov,
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
-                baseUrl, fetchImpl, timeoutMs: Math.min(remaining, 12000), json: true, system,
+                baseUrl, fetchImpl, timeoutMs: Math.min(ATTEMPT_MS, cap), json: true, system,
                 messages: [{ role: 'user', content: text }]
+            }).then((out) => {
+                const parsed = validateIntent(extractJson(out.text));
+                if (!parsed) {
+                    diag.push({ prov, url: ENDPOINTS[prov] || '', err: 'رد غير مفهوم', ms: Date.now() - t0 });
+                    return null;
+                }
+                return { ...parsed, source: 'model', provider: prov, usage: out.usage };
+            }).catch((e) => {
+                diag.push({
+                    prov,
+                    url: ENDPOINTS[prov] || '',
+                    status: e && e.status ? e.status : undefined,
+                    kind: (e && e.kind) || 'error',
+                    ms: Date.now() - t0
+                });
+                return null;
+            }).then((r) => {
+                finished++;
+                if (settled) return;
+                if (r) { settled = true; stopAll(); resolve(r); return; }
+                if (next < chain.length) { launch(); return; }
+                if (finished >= chain.length) finishLocal();
             });
-            const parsed = validateIntent(extractJson(out.text));
-            if (!parsed) { lastErr = { kind: 'bad-json' }; continue; }
-            return { ...parsed, source: 'model', provider: prov, usage: out.usage };
-        } catch (e) {
-            lastErr = e;
-        }
-    }
-    return { ...local, source: 'local', reason: (lastErr && lastErr.kind) || 'error', error: lastErr && lastErr.message };
+            // لو المحاولة بطّلت، نبدأ اللي بعدها من غير ما نستنى
+            if (next < chain.length) {
+                timers.push(setTimeout(() => { if (!settled) launch(); }, STAGGER_MS));
+            }
+            timers.push(setTimeout(() => {
+                if (settled) return;
+                if (next >= chain.length && finished >= chain.length) finishLocal();
+            }, Math.min(ATTEMPT_MS, cap) + 1500));
+            return attempt;
+        };
+        launch();
+        // سقف كلي: عمرها ما تعدي ضعف المحاولة + هامش
+        timers.push(setTimeout(() => finishLocal(), Math.min(ATTEMPT_MS, cap) * 2 + 1500));
+    });
 }
+
