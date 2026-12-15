@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=54';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=54';
-import { readSpreadsheet } from './sheet/index.js?v=54';
-import { buildXlsx } from './sheet/write.js?v=54';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=55';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=55';
+import { readSpreadsheet } from './sheet/index.js?v=55';
+import { buildXlsx } from './sheet/write.js?v=55';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -702,6 +702,57 @@ function factsBlock() {
     if (logged.length) lines.push('اللي اتسجل فعلاً: ' + logged.map((r) => `${fieldPhrase(r.field, r.house)} = ${r.amount}`).join(' | '));
     return lines.join('\n');
 }
+// الحروف اللي بتتشكّل بتخلي المطابقة تفوت: نشيل التشكيل قبل أي مقارنة
+function bare(s) {
+    return String(s || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+}
+const FIELD_FROM_WORD = { 'نافق': 'dead', 'نفوق': 'dead', 'نفق': 'dead', 'موت': 'dead', 'مات': 'dead', 'علف': 'feed', 'وزن': 'weight', 'دواء': 'med' };
+const WORD_FROM_FIELD = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
+// «النهاردة في عنبر 1 كان نافق 6، علف 95 كيلو»: التسجيل من كلامه نفسه، مش من تخمين موديل
+function parseLogRecord(text) {
+    const t = bare(text);
+    if (/[؟?]/.test(t)) return null;
+    if (/(رايك|رأيك|ايه راي|إيه رأي|ليه|هل |كام المفروض|يعني ايه)/.test(t)) return null;
+    const when = /(امبارح|أمس)/.test(t) ? 'امبارح' : 'النهاردة';
+    const pairs = [];
+    const re = /(نافق|نفوق|نفق|موت|مات|علف|وزن|دواء)\s*(?:كان|حوالي|تقريبا|وصل)?\s*(\d+(?:[.,]\d+)?)/g;
+    let m;
+    while ((m = re.exec(t))) pairs.push({ field: FIELD_FROM_WORD[m[1]], amount: Number(String(m[2]).replace(',', '.')) });
+    if (!pairs.length) {
+        const re2 = /(\d+(?:[.,]\d+)?)\s*(?:كيلو|كجم|كيلوجرام)?\s*(نافق|نفوق|نفق|موت|مات|علف|وزن|دواء)/g;
+        while ((m = re2.exec(t))) pairs.push({ field: FIELD_FROM_WORD[m[2]], amount: Number(String(m[1]).replace(',', '.')) });
+    }
+    if (!pairs.length) return null;
+    const barn = /عنبر\s*(\d+)/.exec(t);
+    const house = barn ? barn[1] : '';
+    const made = pairs.filter((x) => x.amount > 0 && x.field).map((x) => ({ amount: x.amount, field: x.field, house: house, when: when }));
+    if (!made.length) return null;
+    return { values: made[0], extras: made.slice(1).map((x) => ({ when: when, what: `${x.amount} ${fieldPhrase(x.field, x.house)}` })) };
+}
+// «رأيك ايه في الرقم ده»: الاتجاه من السجل، والنافق الزيادة فيه مش تحسن
+function opinionFromRecords(text) {
+    const t = bare(text);
+    if (!/(رايك|رأيك|ايه راي|إيه رأي|ده كويس|كده كويس|تحسن|احسن|أحسن)/.test(t)) return '';
+    const recs = [];
+    for (const h of (state.heard || [])) {
+        const m = /(\d+(?:[.,]\d+)?)\s*(نافق|نفوق|نفق|موت|مات|علف|وزن|دواء)/.exec(bare(h.what));
+        if (m) recs.push({ n: Number(String(m[1]).replace(',', '.')), f: FIELD_FROM_WORD[m[2]], when: h.when });
+    }
+    for (const r of (state.rows || [])) recs.push({ n: Number(r.amount || 0), f: r.field, when: 'اتسجل' });
+    if (!recs.length) return '';
+    const badUp = (f) => f === 'dead';
+    const last = recs[recs.length - 1];
+    const prev = recs.find((x) => x !== last && x.f === last.f && x.when !== last.when);
+    const label = WORD_FROM_FIELD[last.f] || 'الرقم';
+    if (prev) {
+        const up = last.n > prev.n;
+        const verdict = badUp(last.f)
+            ? (up ? 'والنافق أكتر معناه خسارة أكتر مش تحسن' : 'والنافق أقل معناه أحسن')
+            : (up ? 'وده أحسن' : 'وده أقل من قبل');
+        return `${prev.when} ${prev.n} ${label}، و${last.when} ${last.n} ${label}. الرقم ${up ? 'زاد' : 'قل'}، ${verdict}. يستاهل تبص على السبب: تهوية، علف، أو تحصين.`;
+    }
+    return `معايا ${last.n} ${label} (${last.when}). ${badUp(last.f) ? 'النافق أكتر معناه خسارة أكتر مش تحسن' : 'الرقم لوحده مش كفاية'}. قارنه بالأيام اللي قبله، وقولّي أقارن.`;
+}
 // «لخصلي يوم عنبر 1»: الجواب من السجل اللي في التطبيق نفسه، من غير ما نسأل موديل
 // عشان الملخص ما يبقاش فيه حاجة الشخص ما قالهاش
 function summaryFromRecords(text) {
@@ -1062,6 +1113,15 @@ async function handleText(text, { spoke = false } = {}) {
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
         }
+        const op = opinionFromRecords(text);
+        if (op) {
+            stopThinking();
+            bubble(op);
+            rememberTurn(text, op);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         const summ = summaryFromRecords(text);
         if (summ) {
             stopThinking();
@@ -1071,7 +1131,14 @@ async function handleText(text, { spoke = false } = {}) {
             paintStarters();
             return;
         }
-        const res = await understand({
+        const rec = parseLogRecord(text);
+        if (rec) {
+            if (rec.extras.length) {
+                state.heard = (state.heard || []).concat(rec.extras).slice(-12);
+                store.set('heard', state.heard);
+            }
+        }
+        const res = rec ? { intent: 'log', values: rec.values, source: 'local', reply: '' } : await understand({
             text,
             provider: state.settings.provider,
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
@@ -1101,7 +1168,7 @@ async function handleText(text, { spoke = false } = {}) {
             } else {
                 head += '\n\nمفيش ملف مفتوح. لو عايز التسجيل ينزل في ملف إكسل، افتح ملفك من الزرار اللي تحت.';
             }
-            state.heard = (state.heard || []).concat([{ when: 'النهاردة', what: `${v.amount} ${fieldPhrase(v.field, v.house)}` }]).slice(-12);
+            state.heard = (state.heard || []).concat([{ when: v.when || 'النهاردة', what: `${v.amount} ${fieldPhrase(v.field, v.house)}` }]).slice(-12);
             store.set('heard', state.heard);
             const card = bubble(head + '\n\nمش هكتب حاجة غير لما تأكد.');
             const row = document.createElement('div');
@@ -1201,7 +1268,11 @@ async function handleText(text, { spoke = false } = {}) {
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
             // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
-            if (/(نافق|نفوق|موت|فاقد)/.test(outText) && /(كويس|تحسن|أحسن|احسن|إيجابي|ايجابي|مبشر)/.test(outText)) {
+            const bOut = bare(outText);
+            const deadWord = /(نافق|نفوق|نفق|موت|مات|فاقد)/.test(bOut);
+            const praise = /(كويس|تحسن|احسن|إيجابي|ايجابي|مبشر|انتاجية كويسة|انتاجيه كويسه)/.test(bOut);
+            const wentDown = /(قل|اقل|انخفض|نزل|وطي)/.test(bOut);
+            if (deadWord && praise && !wentDown) {
                 outText = 'الرقم زاد، ونافق أكتر معناه خسارة أكتر مش تحسن. يستاهل تبص على السبب — تهوية، علف، أو تحصين.';
             }
             if (/^\s*مش عارف[.\s]*$/.test(outText)) outText = 'مش معايا المعلومة دي، قولّي أكتر؟';
