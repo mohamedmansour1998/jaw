@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=66';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=66';
-import { readSpreadsheet } from './sheet/index.js?v=66';
-import { buildXlsx } from './sheet/write.js?v=66';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=67';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=67';
+import { readSpreadsheet } from './sheet/index.js?v=67';
+import { buildXlsx } from './sheet/write.js?v=67';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1349,6 +1349,7 @@ async function handleText(text, { spoke = false } = {}) {
                 const kept = parts.filter((one) => !factGuard(text, one));
                 if (kept.length) outText = kept.join(' ').trim();
                 else if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)) outText = 'مش هحط في الخطة حاجة مش من كلامك. قولّي انت عايز تعمل إيه بكرة وأنا أرتبه.';
+                else if (/(فين|مكان|محل|مورد|مين يبيع)/.test(text)) outText = 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
                 else if (!/(الرقم|كام|قد ايه|قد إيه)/.test(text)) outText = 'تمام يا صاحبي. خد بالك من نفسك، ولو تحب نحكي في حاجة تانية أنا معاك.';
                 else outText = blocked;
             }
