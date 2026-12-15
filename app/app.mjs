@@ -1,9 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=90';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=90';
-import { readSpreadsheet } from './sheet/index.js?v=90';
-import { buildXlsx } from './sheet/write.js?v=90';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=91';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=91';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=91';
+import { readSpreadsheet } from './sheet/index.js?v=91';
+import { buildXlsx } from './sheet/write.js?v=91';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1786,7 +1787,76 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=90'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=91'; };
+// صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
+const trFile = document.createElement('input');
+trFile.type = 'file';
+trFile.accept = 'video/*,audio/*';
+trFile.hidden = true;
+document.body.appendChild(trFile);
+function transcriptCard(text) {
+    const d = document.createElement('div');
+    d.className = 'card';
+    const p = document.createElement('div');
+    p.style.whiteSpace = 'pre-wrap';
+    p.style.lineHeight = '1.7';
+    p.textContent = text;
+    const b = document.createElement('button');
+    b.className = 'act';
+    b.textContent = 'انسخ';
+    b.style.marginTop = '10px';
+    b.onclick = async () => {
+        try { await navigator.clipboard.writeText(text); b.textContent = 'اتنسخ'; }
+        catch (e) { b.textContent = 'النسخ مش راضي'; }
+    };
+    d.append(p, b);
+    $('#log').appendChild(d);
+    $('#log').scrollTop = $('#log').scrollHeight;
+}
+async function transcribeFile(file) {
+    if (!file || state.busy) return;
+    state.busy = true;
+    bubble(file.name + ' — ' + (Math.round((file.size / 1048576) * 10) / 10) + ' ميجا', 'card me');
+    const think = bubble('•••', 'card think');
+    try {
+        let out;
+        try { out = await extractWav(file); }
+        catch (e) {
+            try { think.remove(); } catch (e2) {}
+            bubble('الملف ده مش بيتقري كصوت. جرّب MP4 أو M4A أو MP3 أو WAV.');
+            state.busy = false;
+            return;
+        }
+        try { think.remove(); } catch (e) {}
+        const mb = out.wav.size / 1048576;
+        if (mb > 25) {
+            bubble('الصوت بعد ما طلعناه ' + (Math.round(mb * 10) / 10) + ' ميجا، والحد ٢٥ ميجا. قسّمه جزئين وأنا أحوّل كل جزء.');
+            state.busy = false;
+            return;
+        }
+        const est = Math.max(5, Math.round(out.seconds / 6));
+        bubble('الصوت طوله ' + fmtTime(out.seconds) + '، والتحويل هياخد حوالي ' + fmtTime(est) + '. ببدأ.');
+        const t0 = Date.now();
+        const r = await transcribeWav(out.wav, state.settings.baseUrl);
+        if (!r.ok) {
+            bubble('التحويل مش راضي يشتغل دلوقتي (' + r.why + '). جرّب تاني.');
+            state.busy = false;
+            return;
+        }
+        transcriptCard(r.text);
+        bubble('خلص في ' + Math.round((Date.now() - t0) / 1000) + ' ثانية.');
+        rememberTurn('حوّلت ' + file.name + ' لكلام', r.text.slice(0, 200));
+    } finally {
+        state.busy = false;
+        paintStarters();
+    }
+}
+$('#tr').onclick = () => trFile.click();
+trFile.onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    trFile.value = '';
+    await transcribeFile(f);
+};
 $('#kb').onclick = () => $('#type').focus();
 $('#type').addEventListener('input', () => {
     const has = $('#type').value.trim().length > 0;
