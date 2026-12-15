@@ -19,6 +19,8 @@ const state = {
     voice: store.get('voice', true),
     voiceName: store.get('voiceName', ''),
     speech: { phase: 'idle', pct: 0, sizeMB: 0 },
+    memories: store.get('memories', []),
+    reminders: [],
     lastDone: '',
     recorder: null,
     chunks: [],
@@ -338,8 +340,14 @@ async function answerForCall(text) {
         apiKey: state.settings.key,
         baseUrl: state.settings.baseUrl,
         safetyId: state.deviceId,
-        context: cycleText()
+        context: cycleText(),
+        memories: state.memories
     });
+    if (res.memories && res.memories.length) addMemories(res.memories);
+    if (res.intent === 'remind') {
+        const r = setReminder(res.values);
+        return `تمام، هفكرك بعد ${res.values.minutes} دقيقة: ${r.text}`;
+    }
     if (res.profile && Object.keys(res.profile).length) {
         state.profile = { ...state.profile, ...res.profile };
         store.set('profile', state.profile);
@@ -641,6 +649,67 @@ function cycleText() {
 const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
 function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
 
+// ---------- الذكريات: بتفضل بعد ما يقفل التطبيق، وبيشوفها ويمسحها ----------
+function addMemories(list) {
+    if (!Array.isArray(list) || !list.length) return 0;
+    let added = 0;
+    for (const m of list) {
+        const clean = String(m || '').trim();
+        if (clean.length < 3) continue;
+        if (state.memories.includes(clean)) continue;
+        state.memories.push(clean);
+        added++;
+    }
+    if (added) store.set('memories', state.memories);
+    paintMemories();
+    return added;
+}
+function forgetMemory(i) {
+    state.memories.splice(i, 1);
+    store.set('memories', state.memories);
+    paintMemories();
+}
+function paintMemories() {
+    const box = $('#memList');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!state.memories.length) {
+        box.textContent = 'لسه مفيش حاجة. لما تقول اسمك أو شغلك أو حاجة تحب أفتكرها، هتظهر هنا.';
+        return;
+    }
+    state.memories.forEach((m, i) => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid #eee';
+        const span = document.createElement('span');
+        span.textContent = m;
+        span.style.cssText = 'font-size:15px;color:#111b21';
+        const del = document.createElement('button');
+        del.textContent = 'امسح';
+        del.style.cssText = 'border:1px solid #e3d9cf;background:#fff;border-radius:10px;padding:6px 10px;font-size:14px';
+        del.onclick = () => forgetMemory(i);
+        row.append(span, del);
+        box.appendChild(row);
+    });
+}
+
+// ---------- التذكير: بيشتغل والتطبيق مفتوح، وبيقوله الحقيقة ----------
+function setReminder({ text, minutes }) {
+    const ms = minutes * 60 * 1000;
+    const at = Date.now() + ms;
+    const r = { text, at, id: 'r' + at };
+    state.reminders.push(r);
+    setTimeout(() => fireReminder(r), ms);
+    return r;
+}
+function fireReminder(r) {
+    state.reminders = state.reminders.filter((x) => x.id !== r.id);
+    bubble(`فكرة: ${r.text}`);
+    speak(`تذكير: ${r.text}`);
+    try {
+        if (window.Notification && Notification.permission === 'granted') new Notification('كلهم', { body: r.text });
+    } catch {}
+}
+
 // ---------- المسار الأساسي ----------
 async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
@@ -662,13 +731,15 @@ async function handleText(text, { spoke = false } = {}) {
             apiKey: state.settings.key,
             baseUrl: state.settings.baseUrl,
             safetyId: state.deviceId,
-            context: cycleText()
+            context: cycleText(),
+            memories: state.memories
         });
         thinking.remove();
         if (res.profile && Object.keys(res.profile).length) {
             state.profile = { ...state.profile, ...res.profile };
             store.set('profile', state.profile);
         }
+        if (res.memories && res.memories.length) addMemories(res.memories);
         if (res.intent === 'log') {
             const v = res.values;
             const card = bubble(`هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\nمش هكتب حاجة غير لما تأكد.`);
@@ -690,6 +761,11 @@ async function handleText(text, { spoke = false } = {}) {
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
             row.append(ok, no);
             $('#log').appendChild(row);
+        } else if (res.intent === 'remind') {
+            const r = setReminder(res.values);
+            const mins = res.values.minutes;
+            const when = mins >= 60 ? `${Math.round(mins / 60)} ساعة` : `${mins} دقيقة`;
+            bubble(`تمام، هفكرك بعد ${when}: ${r.text}\n(التذكير بيشتغل والتطبيق مفتوح.)`);
         } else if (res.intent === 'ask_cycle') {
             bubble(cycleText());
         } else {
@@ -849,7 +925,7 @@ $('#botNameInput').oninput = (e) => {
     paintPersona();
 };
 $('#share').onclick = shareLast;
-function openSettings() { paintSettings(); paintVoice(); paintVoicePicker(); $('#settings').hidden = false; }
+function openSettings() { paintSettings(); paintVoice(); paintVoicePicker(); paintMemories(); $('#settings').hidden = false; }
 $('#whoBtn').onclick = openSettings;
 $('#menuBtn').onclick = openSettings;
 $('#close').onclick = () => { $('#settings').hidden = true; };
@@ -901,4 +977,4 @@ paintVoice();
 finishKadoConnect();
 paintSpeech();
 setTimeout(() => { prepareSpeech(); }, 1200);
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech, startCall, stopCall };
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech, startCall, stopCall, addMemories, paintMemories, setReminder };

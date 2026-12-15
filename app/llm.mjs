@@ -233,11 +233,24 @@ export function extractJson(text) {
 export function validateIntent(obj) {
     if (!obj || typeof obj !== 'object') return null;
     const kind = String(obj.intent || obj.kind || '').trim();
-    const allowed = ['log', 'ask_cycle', 'whatsapp_draft', 'help', 'chat', 'unknown'];
+    const allowed = ['log', 'ask_cycle', 'remind', 'whatsapp_draft', 'help', 'chat', 'unknown'];
     if (!allowed.includes(kind)) return null;
-    const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {}, profile: {} };
+    const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {}, profile: {}, memories: [] };
+    if (Array.isArray(obj.memories)) {
+        out.memories = obj.memories
+            .map((m) => String(m || '').trim())
+            .filter((m) => m.length >= 3 && m.length <= 200)
+            .slice(0, 5);
+    }
     if (obj.profile && typeof obj.profile === 'object') {
         for (const k of ['name', 'work', 'notes']) if (obj.profile[k]) out.profile[k] = String(obj.profile[k]).slice(0, 200);
+    }
+    if (kind === 'remind') {
+        const v = obj.values || {};
+        const minutes = Number(v.minutes);
+        if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 10080) return null;
+        out.values = { text: String(v.text || 'فكرني').slice(0, 200), minutes: Math.round(minutes) };
+        return out;
     }
     if (kind === 'log') {
         const v = obj.values || {};
@@ -295,7 +308,7 @@ export const SYSTEM_PROMPT = `انت «كلهم»، مساعد شخصي بيتك
 انت مبتعرفش حاجة عن المستخدم غير اللي هو قالهولك أو اللي في ملفاته. متفتكرش انه مزارع ولا ان عنده عنابر، ولا تخترع له شغل أو أسماء.
 لو المستخدم قال اسمه أو شغله أو عاداته، سجّلها في profile (اسم، شغل، ملاحظات) عشان تتذكرها بعدين.
 مهمتك تفهم طلب المزارع وترجّعه JSON بس، بالشكل ده:
-{"intent":"log|ask_cycle|whatsapp_draft|help|chat|unknown","values":{"house":null,"field":"<اسم الحاجة اللي بيسجلها>","amount":null,"date":null},"profile":{},"reply":"رد قصير بالمصري"}
+{"intent":"log|ask_cycle|remind|whatsapp_draft|help|chat|unknown","values":{"house":null,"field":"<اسم الحاجة اللي بيسجلها>","amount":null,"date":null},"profile":{},"reply":"رد قصير بالمصري"}
 - "field" كلمة قصيرة بالإنجليزي من اللي المستخدم بيقوله (dead, feed, weight, sales, reading...). متفترضش مجال شغل معين.
 قواعد صارمة:
 - متخترعش أي رقم. لو الرقم مش موجود في كلامه، خليه null وسيب intent=unknown.
@@ -336,11 +349,11 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 // الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
 // مزوّدين بلا مفتاح: لو الأول وقع نجرب التاني قبل ما نرجع للمحلي
 const KEYLESS_ORDER = ['keyless', 'pollinations'];
-export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '' } = {}) {
+export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
     if (!apiKey && !(spec && spec.keyless)) return { ...local, source: 'local', reason: 'no-key' };
-    const system = SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : '');
+    const system = SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : '') + (memories && memories.length ? '\n\nاللي انت فاكره عنه:\n' + memories.map((m) => '- ' + m).join('\n') : '');
     let chain = [provider];
     if (spec && spec.keyless) {
         const i = KEYLESS_ORDER.indexOf(provider);
