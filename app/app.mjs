@@ -91,10 +91,21 @@ function status(t, isErr) {
     $('#status').textContent = t || '';
     $('#status').className = isErr ? 'err' : 'hint';
 }
+function stamp() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+}
 function bubble(text, cls = 'card') {
     const d = document.createElement('div');
     d.className = cls;
-    d.textContent = text;
+    const body = document.createElement('span');
+    body.textContent = text;
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = stamp();
+    d.append(body, t);
     $('#log').appendChild(d);
     $('#log').scrollTop = $('#log').scrollHeight;
     if (!/\bme\b/.test(cls)) speak(text);
@@ -189,6 +200,8 @@ function paintPersona() {
     $('#pickAvatar').hidden = !avatar;
     $('#botNameInput').value = name || '';
     const hello = $('#hello');
+    const ht = hello && hello.querySelector('.t');
+    if (ht && !ht.textContent) ht.textContent = stamp();
     if (hello) hello.textContent = `أهلًا. أنا ${name || 'كلهم'}. اضغط الزرار الكبير واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
 }
 
@@ -349,7 +362,7 @@ function metered() {
 function paintSpeech() {
     const s = state.speech;
     const mic = $('#mic');
-    const note = $('#speechNote');
+    const note = $('#note');
     if (!mic || !note) return;
     mic.classList.toggle('busy', s.phase === 'downloading' || s.phase === 'preparing');
     if (s.phase === 'downloading') {
@@ -541,7 +554,6 @@ $('#mic').onclick = async () => {
     if (!state.stt && (state.speech.phase === 'downloading' || state.speech.phase === 'preparing')) {
         speak('السمع لسه بيجهز. تقدر تكتب دلوقتي وأنا أرد.');
         status('السمع لسه بيجهز — اكتب دلوقتي وأنا أرد عادي.');
-        $('#typeRow').classList.add('on');
         $('#type').focus();
         return;
     }
@@ -549,7 +561,7 @@ $('#mic').onclick = async () => {
         status('بنزّل السمع دلوقتي…');
         prepareSpeech({ force: true });
         speak('بنزّل السمع دلوقتي. تقدر تكتب في الوقت ده.');
-        $('#typeRow').classList.add('on');
+        $('#type').focus();
         return;
     }
     try {
@@ -582,20 +594,16 @@ camFile.onchange = async (e) => {
     if (f) await lookAtPhoto(f);
 };
 $('#cam').onclick = () => camFile.click();
-$('#kb').onclick = () => {
-    $('#typeRow').classList.toggle('on');
-    if ($('#typeRow').classList.contains('on')) $('#type').focus();
-};
-$('#speakToggle').onclick = () => {
-    state.voice = !state.voice;
-    store.set('voice', state.voice);
-    paintVoice();
-    if (state.voice) speak('الصوت شغال.');
-    else if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
-};
+$('#kb').onclick = () => $('#type').focus();
+$('#type').addEventListener('input', () => {
+    const has = $('#type').value.trim().length > 0;
+    $('#send').classList.toggle('on', has);
+    $('#cam').style.display = has ? 'none' : 'flex';
+});
+$('#type').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#send').click();
+});
 function paintVoice() {
-    $('#speakToggle').classList.toggle('off', !state.voice);
-    $('#speakToggle').setAttribute('aria-label', state.voice ? 'الصوت شغال' : 'الصوت مقفول');
     const v = $('#voiceOn');
     if (v) v.value = state.voice ? '1' : '0';
 }
@@ -646,7 +654,9 @@ $('#botNameInput').oninput = (e) => {
     paintPersona();
 };
 $('#share').onclick = shareLast;
-$('#whoBtn').onclick = () => { paintSettings(); $('#settings').hidden = false; };
+function openSettings() { paintSettings(); paintVoice(); $('#settings').hidden = false; }
+$('#whoBtn').onclick = openSettings;
+$('#menuBtn').onclick = openSettings;
 $('#close').onclick = () => { $('#settings').hidden = true; };
 $('#connect').onclick = () => { startKadoConnect(); };
 $('#save').onclick = () => {
