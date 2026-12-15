@@ -392,10 +392,13 @@ const KEYLESS_ORDER = ['keyless', 'pollinations'];
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
-    if (!apiKey && !(spec && spec.keyless)) return { ...local, source: 'local', reason: 'no-key' };
+    // مفيش مفتاح والمزوّد محتاج مفتاح: بنجرّب المجاني بدل ما نرجع فاضي
+    const needsKey = !spec || (!apiKey && !spec.keyless);
     const system = SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : '') + (memories && memories.length ? '\n\nاللي انت فاكره عنه:\n' + memories.map((m) => '- ' + m).join('\n') : '');
     let chain = [provider];
-    if (spec && spec.keyless) {
+    if (needsKey) {
+        chain = KEYLESS_ORDER.slice();
+    } else if (spec && spec.keyless) {
         const i = KEYLESS_ORDER.indexOf(provider);
         chain = KEYLESS_ORDER.slice(i).concat(KEYLESS_ORDER.slice(0, i));
     }

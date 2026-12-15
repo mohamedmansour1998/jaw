@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=26';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=26';
-import { readSpreadsheet } from './sheet/index.js?v=26';
-import { buildXlsx } from './sheet/write.js?v=26';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=27';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=27';
+import { readSpreadsheet } from './sheet/index.js?v=27';
+import { buildXlsx } from './sheet/write.js?v=27';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -31,6 +31,16 @@ const state = {
     stt: null,
     busy: false
 };
+// ترحيل: إعدادات قديمة بمزوّد محتاج مفتاح ومفيش مفتاح → نرجع للمجاني بدل ما التطبيق يفضل ساكت
+(function migrateSettings() {
+    const s = state.settings || {};
+    const spec = PROVIDERS[s.provider];
+    if (spec && !spec.keyless && !s.key) {
+        state.settings = { ...s, provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' };
+        store.set('settings', state.settings);
+    }
+})();
+
 
 // ---------- الكلام بصوت عالي: أي رد بيتقرا، عشان اللي مبيقراش يستخدمه ----------
 let arVoice = null;
@@ -400,7 +410,7 @@ async function answerForCall(text) {
     if (res.intent === 'ask_cycle') return cycleText().slice(0, 300);
     if (res.source === 'local') {
         const why = res.reason || '';
-        if (why === 'no-key') return 'مش قادر أوصل لأي خدمة. من الإعدادات اضغط اتوصل بحسابك مرة واحدة.';
+        if (why === 'no-key') return 'الخدمة المجانية مش راضية ترد دلوقتي. هرد من اللي فاهمه على الجهاز، وجرّب تاني بعد شوية.';
         if (why === 'rate') return 'الخدمة المجانية واقفة دلوقتي. جرّب بعد دقيقة.';
         if (why === 'timeout') return 'الخدمة مش بترد في الوقت. جرّب تاني.';
         return 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت.';
@@ -1110,7 +1120,7 @@ async function handleText(text, { spoke = false } = {}) {
             let outText = res.reply || 'مش فاهم الطلب.';
             if (!intro && res.source === 'local') {
                 const why = res.reason || '';
-                if (why === 'no-key') outText = 'مش قادر أوصل لأي خدمة دلوقتي. افتح الإعدادات واضغط «اتوصل بحسابك» مرة واحدة، وبعدها هرد على كل حاجة.';
+                if (why === 'no-key') outText = 'الخدمة المجانية مش راضية ترد دلوقتي. الشبكة عندك شغالة والتطبيق شغال، بس الخدمة نفسها مش بترد؛ هرد من اللي فاهمه على الجهاز، وجرّب تاني بعد شوية.';
                 else if (why === 'rate') outText = 'الخدمة المجانية واقفة دلوقتي (حد الاستخدام). جرّب بعد دقيقة، أو اتوصل بحسابك من الإعدادات.';
                 else if (why === 'timeout') outText = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
                 else if (why === 'network' || why === 'error' || why === 'http') outText = 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت وجرّب تاني.';
@@ -1275,7 +1285,7 @@ $('#avatarFile').onchange = async (e) => {
     if (!f) return;
     try {
         const dataUrl = await shrinkImage(f);
-        state.persona = { ...state.persona, avatar: dataUrl };
+        state.persona = { ...state.persona, avatar: dataUrl, custom: true };
         store.set('persona', state.persona);
         paintPersona();
     } catch (err) { status('مقدرتش أقرا الصورة. جرّب صورة تانية.', true); }
@@ -1327,9 +1337,10 @@ $('#sheet').onchange = async (e) => {
 };
 
 if (!state.settings.key && !PROVIDERS[state.settings.provider].keyless) {
-    status('اختار «اتوصل بحسابك» من الإعدادات، أو استخدم المجاني بدون مفتاح.');
+    status('');
 }
-if (!state.persona.avatar) {
+const AVATAR_MARK = 'bubble1';
+if (!state.persona.avatar || (state.persona.mark !== AVATAR_MARK && !state.persona.custom)) {
     const av = document.createElement('canvas');
     av.width = av.height = 96;
     const c = av.getContext('2d');
@@ -1358,23 +1369,36 @@ if (!state.persona.avatar) {
     c.quadraticCurveTo(22, 30, 28, 30);
     c.closePath();
     c.fill();
-    state.persona = { ...state.persona, avatar: av.toDataURL('image/png') };
+    state.persona = { ...state.persona, avatar: av.toDataURL('image/png'), mark: AVATAR_MARK };
     store.set('persona', state.persona);
     paintPersona();
 }
 const BUILD = (new URL(import.meta.url).searchParams.get('v') || '0');
+const buildChip = $('#build');
+if (buildChip) buildChip.textContent = 'v' + BUILD;
+let swapping = false;
 async function checkBuild() {
+    if (swapping) return;
     try {
         const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
         if (!r.ok) return;
         const j = await r.json();
-        if (String(j.version) !== String(BUILD)) $('#updateBar').hidden = false;
+        if (String(j.version) === String(BUILD)) return;
+        swapping = true;
+        const bar = $('#updateBar');
+        if (bar) bar.hidden = false;
+        const u = new URL(location.href);
+        u.searchParams.set('b', String(j.version));
+        u.searchParams.set('t', String(Date.now()));
+        location.replace(u.toString());
     } catch {}
 }
 $('#reloadNow').onclick = () => location.reload();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });
-setInterval(checkBuild, 5 * 60 * 1000);
-setTimeout(checkBuild, 8000);
+window.addEventListener('focus', checkBuild);
+setInterval(() => { if (document.visibilityState === 'visible') checkBuild(); }, 45 * 1000);
+checkBuild();
+setTimeout(checkBuild, 6000);
 
 paintSettings();
 paintPersona();
