@@ -64,13 +64,12 @@ export const PROVIDERS = {
         needsCard: false,
         keyless: true,
         notes: '\u0628\u062f\u0648\u0646 \u062a\u0633\u062c\u064a\u0644\u060c \u0628\u0633 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0643\u0644 45 \u062b\u0627\u0646\u064a\u0629 \u0648\u0645\u0627\u064a\u0629 \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u064a\u0648\u0645 \u0644\u0643\u0644 \u0634\u0628\u0643\u0629.',
-        build: ({ model, system, messages }) =>
-            openaiStyle('https://text.pollinations.ai/openai')({
-                apiKey: 'none',
-                model: model || 'openai',
-                system,
-                messages
-            })
+        build: ({ system, messages }) => {
+            const req = openaiStyle('https://text.pollinations.ai/openai')({ apiKey: 'none', system, messages });
+            delete req.body.model;
+            delete req.body.response_format;
+            return req;
+        }
     },
     kado: {
         label: 'Kado (\u0645\u062c\u0627\u0646\u064a \u0645\u0639 \u0628\u062d\u062b)',
@@ -389,7 +388,7 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 
 // الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
 // مزوّدين بلا مفتاح: لو الأول وقع نجرب التاني قبل ما نرجع للمحلي
-const KEYLESS_ORDER = ['pollinations', 'keyless'];
+const KEYLESS_ORDER = ['keyless', 'pollinations'];
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
