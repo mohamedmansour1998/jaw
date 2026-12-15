@@ -1,0 +1,16 @@
+node_modules/
+profile/
+models/
+runs/
+pending/
+*.log
+tasks.json
+tasks-db.json
+chat.jsonl
+history.jsonl
+state.json
+approvals.json
+cycle.json
+whatsapp.json
+roles.json
+_backup/
