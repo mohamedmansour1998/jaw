@@ -371,6 +371,7 @@ export const SYSTEM_PROMPT = `انت «كلهم». مساعد شخصي مصري�
 - "field" كلمة إنجليزي قصيرة من كلامه (dead, feed, weight, sales, reading). متفترضش مجال شغل.
 - مفيش رقم في كلامه؟ يبقى null و intent=unknown، واسأله في reply.
 - أي رسالة لحد تبقى مسودة (draft) ومينفعش تقول إنها اتبعتت.
+- ممنوع تقول «سجلت» أو «حفظت» أو «اتسجل». انت مش بتكتب. قول «هسجل» أو «جاهز أسجل»، والكتابة بتحصل بعد ما هو يأكد.
 - أكتر من خطوة؟ intent="plan" و steps=[{"do":"search|draft|remind|answer","text":"...","minutes":N}].
 - متحسبش أرقام من دماغك أبدًا. ولو مفيش مقارنة في كلامه، اقول الأرقام وسكت: مفيش «كويس» ولا «وحش» ولا «الحال تمام» من غير حاجة تقارن بيها.
 - ممنوع تقول إنك هتحجز أو هتدفع أو هتكلم حد أو هتبعت حاجة لوحدك. الحجز والدفع والمكالمات مش من شغلك: قول له يعملها بنفسه في سطر واحد.
@@ -431,7 +432,7 @@ export async function askWithSources({ question, apiKey, provider = 'gemini', mo
 // الواجهة الوحيدة اللي التطبيق بيستخدمها.
 // مفيش سلسلة انتظار: بنبدأ الأول، ولو ما ردّش بسرعة بنبدأ اللي بعده في نفس الوقت،
 // وأول رد سليم بيكسب والباقي بيتلغي. كل محاولة ليها سقف وقت صلب.
-const KEYLESS_ORDER = ['kolahm', 'pollinations', 'keyless'];
+const KEYLESS_ORDER = ['kolahm', 'keyless'];
 const ENDPOINTS = {
     kolahm: 'https://kolahm.mohamed18mansour1998.workers.dev/',
     keyless: 'https://flm.stonech.at/v1/chat/completions',
