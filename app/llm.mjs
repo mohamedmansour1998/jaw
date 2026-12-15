@@ -481,7 +481,12 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {
-                    const plain = String(out.text || '').trim();
+                    let plain = String(out.text || '').trim();
+                    // لو رجّع JSON مش مظبوط بس فيه رد، ناخد الرد منه بدل ما نعرض JSON خام
+                    if (plain.startsWith('{')) {
+                        const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(plain);
+                        plain = m ? m[1].replace(/\\"/g, '"').replace(/\\n/g, ' ') : '';
+                    }
                     if (plain.length > 1) return { intent: 'chat', reply: plain.slice(0, 900), source: 'model', provider: prov, usage: out.usage };
                     diag.push({ prov, url: ENDPOINTS[prov] || '', err: 'رد فاضي', ms: Date.now() - t0 });
                     return null;
