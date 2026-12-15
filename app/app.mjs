@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=36';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=36';
-import { readSpreadsheet } from './sheet/index.js?v=36';
-import { buildXlsx } from './sheet/write.js?v=36';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=37';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=37';
+import { readSpreadsheet } from './sheet/index.js?v=37';
+import { buildXlsx } from './sheet/write.js?v=37';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1150,7 +1150,9 @@ async function handleText(text, { spoke = false } = {}) {
                 res.intent = 'draft';
                 res.values = { to: '', text: quoted[1].trim() };
             }
-            let outText = res.reply || 'مش فاهم الطلب.';
+            // الرد لازم يبقى نص: بعض الموديلات بترجع جوه الرد حاجة متداخلة
+            const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
+            let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             if (!intro && res.source === 'local') {
                 const why = res.reason || '';
                 if (why === 'no-key') outText = 'الخدمة المجانية مش راضية ترد دلوقتي. الشبكة عندك شغالة والتطبيق شغال، بس الخدمة نفسها مش بترد؛ هرد من اللي فاهمه على الجهاز، وجرّب تاني بعد شوية.';
