@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=63';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=63';
-import { readSpreadsheet } from './sheet/index.js?v=63';
-import { buildXlsx } from './sheet/write.js?v=63';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=64';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=64';
+import { readSpreadsheet } from './sheet/index.js?v=64';
+import { buildXlsx } from './sheet/write.js?v=64';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1298,7 +1298,11 @@ async function handleText(text, { spoke = false } = {}) {
             }
             $('#log').appendChild(row);
         } else if (res.intent === 'plan') {
-            await runPlan(res.values.steps);
+            // الخطة كمان: مفيش رقم ولا معلومة عن الشغل مش من كلامه
+            const steps = (res.values && res.values.steps) || [];
+            const stepText = steps.map((x) => (typeof x === 'string' ? x : (x && (x.text || x.title)) || '')).join(' | ');
+            if (factGuard(text, stepText)) bubble('مش هعمل خطة فيها حاجة مش من كلامك. قولّي الأرقام أو الخطوات اللي انت عايزها وأنا أرتبها.');
+            else await runPlan(steps);
         } else if (res.intent === 'draft') {
             if (!showDraftCard(res.values)) {
                 state.busy = false;
