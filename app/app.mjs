@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=17';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=17';
-import { readSpreadsheet } from './sheet/index.js?v=17';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=18';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=18';
+import { readSpreadsheet } from './sheet/index.js?v=18';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -944,7 +944,8 @@ async function handleText(text, { spoke = false } = {}) {
             const preview = buildRowPreview(v);
             let head = `هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`;
             if (preview) {
-                head += `\n\nفي ملف «${state.sheetTable.name}» ورقة «${state.sheetTable.sheet}»:\n` + preview.values.join('\n');
+                const ltr = (x) => '\u2066' + String(x) + '\u2069';
+                head += `\n\nفي ملف «${ltr(state.sheetTable.name)}» ورقة «${state.sheetTable.sheet}»:\n` + preview.values.join('\n');
                 if (!preview.mapped) head += '\n\n(مفيش عمود واضح للحاجة دي — راجع الصف قبل التأكيد)';
             } else {
                 head += '\n\nمفيش ملف مفتوح. لو عايز يتكتب في شيت، افتح الإعدادات واختار الملف.';
