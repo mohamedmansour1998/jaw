@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=27';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=27';
-import { readSpreadsheet } from './sheet/index.js?v=27';
-import { buildXlsx } from './sheet/write.js?v=27';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=28';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=28';
+import { readSpreadsheet } from './sheet/index.js?v=28';
+import { buildXlsx } from './sheet/write.js?v=28';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -440,7 +440,7 @@ function paintPersona() {
 }
 
 // اقتراحات البداية: بتختفي أول ما المستخدم يكتب أو يتكلم
-const STARTERS = ['فكرني بعد ساعة', 'اكتب رسالة لحد', 'اعمل خطة لمشوار بكرة'];
+const STARTERS = ['فكرني بعد ساعة', 'اكتب رسالة إني هتأخر نص ساعة', 'اعمل خطة لمشوار بكرة'];
 function paintStarters() {
     const box = $('#chips');
     if (!box) return;
