@@ -81,8 +81,8 @@ function speakable(text) {
         .trim()
         .slice(0, 600);
 }
-function speak(text) {
-    if (!state.voice || typeof speechSynthesis === 'undefined') return;
+function speak(text, { onend = null } = {}) {
+    if (!state.voice || typeof speechSynthesis === 'undefined') { if (onend) onend(); return; }
     const clean = speakable(text);
     if (!clean) return;
     try {
@@ -93,6 +93,7 @@ function speak(text) {
         u.lang = v ? v.lang : 'ar-EG';
         u.rate = 0.98;
         u.pitch = 1;
+        if (onend) u.onend = onend;
         speechSynthesis.speak(u);
     } catch {}
 }
@@ -223,12 +224,160 @@ async function finishKadoConnect() {
     return true;
 }
 
+// ---------- وضع المكالمة: يسمع باستمرار، يرد بصوت، ويقف لو المستخدم قاطعه ----------
+const call = { stream: null, ctx: null, node: null, listening: false, speaking: false, buf: [], quietMs: 0, voicedMs: 0, busy: false };
+
+function callState(text) { const el = $('#callState'); if (el) el.textContent = text; }
+
+async function startCall() {
+    if (state.speech.phase !== 'ready' || !state.stt) {
+        // لسه السمع بيتنزّل: نفتح شاشة المكالمة ونقول إنه بيجهز، والكتابة شغالة
+        $('#call').hidden = false;
+        callState('بجهّز السمع… اكتب في الوقت ده وأنا هرد بصوت');
+        speak('بجهّز السمع. اكتب في الوقت ده وأنا هرد بصوت.');
+        return;
+    }
+    $('#call').hidden = false;
+    callState('بسمعك…');
+    try {
+        call.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        call.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = call.ctx.createMediaStreamSource(call.stream);
+        call.node = call.ctx.createScriptProcessor(4096, 1, 1);
+        call.node.onaudioprocess = onCallAudio;
+        src.connect(call.node);
+        call.node.connect(call.ctx.destination);
+        call.listening = true;
+        $('#call').classList.add('listening');
+    } catch (e) {
+        callState('الميكروفون مش راضي يفتح');
+        speak('الميكروفون مش راضي يفتح.');
+    }
+}
+
+function stopCall() {
+    call.listening = false;
+    $('#call').classList.remove('listening');
+    try { if (call.node) call.node.disconnect(); } catch {}
+    try { if (call.ctx) call.ctx.close(); } catch {}
+    try { if (call.stream) call.stream.getTracks().forEach((t) => t.stop()); } catch {}
+    call.node = call.ctx = call.stream = null;
+    call.buf = [];
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+    $('#call').hidden = true;
+    callState('بسمعك…');
+}
+
+function rmsOf(block) {
+    let s = 0;
+    for (let i = 0; i < block.length; i++) s += block[i] * block[i];
+    return Math.sqrt(s / block.length);
+}
+
+function onCallAudio(ev) {
+    if (!call.listening) return;
+    const block = ev.inputBuffer.getChannelData(0);
+    const rms = rmsOf(block);
+    const now = performance.now();
+    // لو بيتكلم وهو بيرد: نسكت ونسمعه
+    if (rms > 0.045 && call.speaking) {
+        try { speechSynthesis.cancel(); } catch {}
+        call.speaking = false;
+        callState('بسمعك…');
+    }
+    if (rms > 0.02) {
+        call.voicedMs += 85;
+        call.quietMs = 0;
+        call.buf.push(new Float32Array(block));
+        callState('بسمعك…');
+    } else if (call.buf.length) {
+        call.quietMs += 85;
+        call.buf.push(new Float32Array(block));
+        if (call.quietMs > 700 && !call.busy) {
+            const pcm = concatAndResample(call.buf, call.ctx.sampleRate);
+            call.buf = [];
+            call.quietMs = 0;
+            if (pcm.length > 8000) runCallTurn(pcm);
+        }
+    }
+    if (call.buf.length > 800) { call.buf.shift(); }
+}
+
+function concatAndResample(blocks, rate) {
+    let total = 0;
+    for (const b of blocks) total += b.length;
+    const all = new Float32Array(total);
+    let off = 0;
+    for (const b of blocks) { all.set(b, off); off += b.length; }
+    return rate === 16000 ? all : resample(all, rate, 16000);
+}
+
+async function runCallTurn(pcm) {
+    call.busy = true;
+    try {
+        callState('بفهم…');
+        const r = await state.stt.transcribe(pcm);
+        const said = (r.text || '').trim();
+        if (!said) { call.busy = false; callState('بسمعك…'); return; }
+        bubble(said, 'card me');
+        const answer = await answerForCall(said);
+        callState('برد…');
+        call.speaking = true;
+        speak(answer, { onend: () => { call.speaking = false; callState('بسمعك…'); } });
+    } catch (e) {
+        callState('حصلت مشكلة، جرّب تاني');
+    }
+    call.busy = false;
+}
+
+async function answerForCall(text) {
+    const res = await understand({
+        text,
+        provider: state.settings.provider,
+        model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
+        apiKey: state.settings.key,
+        baseUrl: state.settings.baseUrl,
+        safetyId: state.deviceId,
+        context: cycleText()
+    });
+    if (res.profile && Object.keys(res.profile).length) {
+        state.profile = { ...state.profile, ...res.profile };
+        store.set('profile', state.profile);
+    }
+    if (res.intent === 'log') {
+        const v = res.values;
+        // في المكالمة بنسأل بصوت، والكتابة بتحصل بس لما يأكد
+        const card = bubble(`هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}. قول «أكد» أو اضغط الزرار.`);
+        const row = document.createElement('div');
+        row.className = 'row';
+        const ok = document.createElement('button');
+        ok.className = 'act';
+        ok.textContent = 'أكد التسجيل';
+        ok.onclick = () => {
+            state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
+            store.set('rows', state.rows);
+            card.textContent = `اتسجل: ${fieldLabel(v.field)} ${v.amount}.`;
+            row.remove();
+        };
+        row.appendChild(ok);
+        $('#log').appendChild(row);
+        return `هسجل ${fieldLabel(v.field)} ${v.amount}. لما تأكد اضغط الزرار.`;
+    }
+    if (res.intent === 'ask_cycle') return cycleText().slice(0, 300);
+    return res.reply || 'مش متأكد إني فهمت. قول تاني.';
+}
+
+
 // ---------- شخصية المساعد: اسم وصورة، محفوظة على الجهاز ----------
 function paintPersona() {
     const { name, avatar } = state.persona;
     document.title = name || 'كلهم';
     $('#botname').textContent = name || 'كلهم';
     if (avatar) { $('#avatar').src = avatar; $('#avatar').hidden = false; }
+    const ca = $('#callAvatar');
+    if (ca && avatar) ca.src = avatar;
+    const cn = $('#callName');
+    if (cn) cn.textContent = name || 'كلهم';
     else { $('#avatar').hidden = true; }
     $('#pickAvatar').src = avatar || '';
     $('#pickAvatar').hidden = !avatar;
@@ -583,8 +732,12 @@ async function handleText(text, { spoke = false } = {}) {
     state.busy = false;
 }
 
+$('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
+    if (!$('#call').hidden) { stopCall(); return; }
+    await startCall();
+    return;
     if (!state.stt && (state.speech.phase === 'downloading' || state.speech.phase === 'preparing')) {
         speak('السمع لسه بيجهز. تقدر تكتب دلوقتي وأنا أرد.');
         status('السمع لسه بيجهز — اكتب دلوقتي وأنا أرد عادي.');
@@ -748,4 +901,4 @@ paintVoice();
 finishKadoConnect();
 paintSpeech();
 setTimeout(() => { prepareSpeech(); }, 1200);
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech };
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect, prepareSpeech, paintSpeech, startCall, stopCall };
