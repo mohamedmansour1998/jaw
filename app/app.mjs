@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=88';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=88';
-import { readSpreadsheet } from './sheet/index.js?v=88';
-import { buildXlsx } from './sheet/write.js?v=88';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=89';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=89';
+import { readSpreadsheet } from './sheet/index.js?v=89';
+import { buildXlsx } from './sheet/write.js?v=89';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -258,14 +258,15 @@ async function imageAnswer(text) {
     const firstWhy = got.why || '';
     if (!got.ok) got = await fetchWorkerImage(en.slice(0, 300));
     if (!got.ok) {
-        // الاحتياطي: بوليناشنز، بفاصل 20 ثانية عشان ما يرفضش
+        // الاحتياطي: بوليناشنز، بفاصل 20 ثانية، وبنجرب تاني لو قال استنى أو الخدمة مشغولة
         const base = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
         const gap = 20000 - (Date.now() - lastImageAt);
         if (gap > 0 && gap < 20000) await new Promise(function (r) { setTimeout(r, gap); });
         lastImageAt = Date.now();
         got = await fetchImageBlob(base);
-        if (!got.ok && got.retryAfter && got.retryAfter <= 60) {
-            await new Promise(function (r) { setTimeout(r, (got.retryAfter + 1) * 1000); });
+        for (let tryNo = 0; tryNo < 2 && !got.ok; tryNo++) {
+            const w = got.retryAfter && got.retryAfter <= 40 ? got.retryAfter * 1000 : 10000;
+            await new Promise(function (r) { setTimeout(r, w); });
             lastImageAt = Date.now();
             got = await fetchImageBlob(base);
         }
