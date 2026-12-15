@@ -1,0 +1,11 @@
+Copyright (c) 2026 Mohamed Mansour. All rights reserved.
+
+This source code is made available to Mohamed Mansour only, for his own use.
+No licence or right is granted to any other person: no copying, no modification,
+no distribution, no reuse, no sublicensing, and no commercial use, in whole or in
+part, by anyone else.
+
+The app is provided "as is", without warranty of any kind.
+
+The speech model is not part of this repository. It is downloaded from its
+author's repository on Hugging Face and stays under that author's terms.
