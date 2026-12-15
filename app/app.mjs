@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=45';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=45';
-import { readSpreadsheet } from './sheet/index.js?v=45';
-import { buildXlsx } from './sheet/write.js?v=45';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=46';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=46';
+import { readSpreadsheet } from './sheet/index.js?v=46';
+import { buildXlsx } from './sheet/write.js?v=46';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -491,22 +491,7 @@ async function cameraJpeg(file, max = 1024) {
 
 async function lookAtPhoto(file) {
     if (state.busy) return;
-    // إعداد بضغطة واحدة: المفتاح بييجي في جزء الـ# من الرابط، بيتحفظ، وبعدين الجزء ده بيتشال من العنوان
-(function takeKeyFromLink() {
-    const h = location.hash || '';
-    const m = /(?:^#|&)key=([^&]+)/.exec(h);
-    if (!m) return;
-    try {
-        const key = decodeURIComponent(m[1]).trim();
-        if (key) {
-            state.settings = { ...state.settings, key };
-            store.set('settings', state.settings);
-            paintSettings();
-            status('المفتاح اتظبط على الجهاز.');
-        }
-    } catch {}
-    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
-})();
+    // مفيش أي مفتاح بييجي من الرابط: المفاتيح بتتكتب في الإعدادات بس، ومفيش أسرار في أي URL
 
 // لو الجهاز عليه إعدادات قديمة بمزوّد محتاج مفتاح ومفيش مفتاح، نرجع للمزوّد اللي بلا مفتاح
 (function migrateSettings() {
