@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=25';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=25';
-import { readSpreadsheet } from './sheet/index.js?v=25';
-import { buildXlsx } from './sheet/write.js?v=25';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=26';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=26';
+import { readSpreadsheet } from './sheet/index.js?v=26';
+import { buildXlsx } from './sheet/write.js?v=26';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -619,7 +619,7 @@ function paintSpeech() {
     if (!mic || !note) return;
     mic.classList.toggle('busy', s.phase === 'downloading' || s.phase === 'preparing');
     if (s.phase === 'downloading') {
-        note.textContent = `بجهّز السمع في الخلفية… ${s.pct}% — اكتب أو اتكلم في أي وقت.`;
+        note.textContent = `بجهّز السمع في الخلفية… ${ltr(s.pct + '%')} — اكتب أو اتكلم في أي وقت.`;
     } else if (s.phase === 'preparing') {
         note.textContent = 'بجهّز السمع في الخلفية…';
     } else if (s.phase === 'waiting-wifi') {
