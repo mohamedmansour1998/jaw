@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=12';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=12';
-import { readSpreadsheet } from './sheet/index.js?v=12';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=13';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=13';
+import { readSpreadsheet } from './sheet/index.js?v=13';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -781,26 +781,30 @@ const COLUMN_WORDS = {
     'الوزن': ['وزن', 'weight'],
     'المصروف': ['مصروف', 'مصاريف', 'expense', 'cost']
 };
-function findColumn(headers, field, house) {
-    const f = String(field || '').toLowerCase();
-    for (let i = 0; i < headers.length; i++) {
-        const h = String(headers[i] || '');
-        const words = COLUMN_WORDS[h] || [];
-        if (words.some((w) => h.includes(w)) && (f.includes(String(field).toLowerCase()) || words.some((w) => f.includes(w.toLowerCase())))) return i;
-    }
-    for (let i = 0; i < headers.length; i++) {
-        const h = String(headers[i] || '');
-        const words = COLUMN_WORDS[h] || [];
-        if (words.some((w) => f.includes(w.toLowerCase()) || w.toLowerCase().includes(f))) return i;
-    }
-    return -1;
+function findColumn(headers, wanted) {
+    const f = String(wanted || '').toLowerCase().trim();
+    if (!f) return -1;
+    let best = -1;
+    let bestScore = 0;
+    headers.forEach((h, i) => {
+        const key = String(h || '');
+        const words = (COLUMN_WORDS[key] || [key]).map((w) => String(w).toLowerCase());
+        let score = 0;
+        for (const w of words) {
+            if (!w) continue;
+            if (f === w) score = Math.max(score, 3);
+            else if (f.includes(w) || w.includes(f)) score = Math.max(score, 2);
+        }
+        if (score > bestScore) { bestScore = score; best = i; }
+    });
+    return bestScore > 0 ? best : -1;
 }
 function buildRowPreview(v) {
     const table = state.sheetTable;
     if (!table) return null;
     const values = [];
     const dateIdx = table.headers.findIndex((h) => /تاريخ|date/i.test(String(h)));
-    const houseIdx = v.house ? findColumn(table.headers, 'العنبر') : -1;
+    const houseIdx = v.house ? findColumn(table.headers, 'عنبر') : -1;
     const fieldIdx = findColumn(table.headers, fieldLabel(v.field));
     const row = new Array(table.headers.length).fill('');
     if (dateIdx >= 0) row[dateIdx] = new Date().toISOString().slice(0, 10);
