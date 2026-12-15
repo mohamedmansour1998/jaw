@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=73';
-import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=73';
-import { readSpreadsheet } from './sheet/index.js?v=73';
-import { buildXlsx } from './sheet/write.js?v=73';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=74';
+import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=74';
+import { readSpreadsheet } from './sheet/index.js?v=74';
+import { buildXlsx } from './sheet/write.js?v=74';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1115,7 +1115,8 @@ function factGuard(userText, reply) {
     for (const mem of (state.memories || [])) collect(mem);
     for (const t of (state.history || [])) if (t && t.role === 'user') collect(t.content);
     const said = (r.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => x.replace(',', '.'));
-    if (said.some((n) => !allowed.has(n))) {
+    const farmContext = FARM_WORDS.test(u) || FARM_WORDS.test(r);
+    if (farmContext && said.some((n) => !allowed.has(n))) {
         return 'مش هقول رقم مش من كلامك. قولّي الرقم تاني وأنا أستخدمه زي ما هو.';
     }
     // الرد لو بيحكي عن العنبر أو الفراخ، الكلام ده لازم يبقى من كلامه أو من اللي التطبيق سجله
@@ -1236,7 +1237,7 @@ async function handleText(text, { spoke = false } = {}) {
             store.set('profile', state.profile);
         }
         // سؤال محتاج الدنيا برة: بندور فعلاً، ولو البحث فشل بنقول كده وما بنخترعش
-        const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035)/.test(bare(text));
+        const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي)/.test(bare(text));
         if (webWanted && !/^(ازيك|عامل ايه|صباح|مساء)/.test(bare(text))) {
             thinking.textContent = 'بدور على النت…';
             const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
@@ -1413,10 +1414,24 @@ async function handleText(text, { spoke = false } = {}) {
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             outText = tidyNumbers(noRecordAsOrder(outText));
             // ممنوع يتهرب من سؤال عام: لو رد بجملة «بره مجالي» نسأله تاني بصراحة
-            if (/(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|ده خارج تخصصي|مش تخصصي|احب اساعدك في ايه من شغلك|أحب أساعدك في إيه من شغلك)/.test(bare(outText)) && !/(شغل|أرقام|ارقام|عنبر|دواجن|فراخ)/.test(bare(text))) {
-                const again = await understand({ ...askOpts, text: text + '\n(جاوب على السؤال ده نفسه، بأسلوبك، ومتقولش إنه بره مجالك.)' });
+            const deflect = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|ده خارج تخصصي|مش تخصصي|احب اساعدك في ايه من شغلك|أحب أساعدك في إيه من شغلك|خد بالك من نفسك، ولو تحب نحكي في حاجة تانية|مش هقول حاجة مش من كلامك|قولي احب اساعدك في ايه)/.test(bare(outText));
+            if (deflect && !/(شغل|أرقام|ارقام|عنبر|دواجن|فراخ)/.test(bare(text))) {
+                // مش رد: بندور على السؤال نفسه، وبعدين نسأل الموديل تاني بصراحة
+                thinking.textContent = 'بدور على النت…';
+                const w2 = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
+                stopThinking();
+                if (w2.ok) {
+                    outText = w2.answer;
+                    bubble(outText);
+                    if (w2.sources && w2.sources.length) sourcesBlock(w2.sources);
+                    rememberTurn(text, outText);
+                    state.busy = false;
+                    paintStarters();
+                    return;
+                }
+                const again = await understand({ ...askOpts, text: text + '\n(جاوب على السؤال ده نفسه بإجابة فيها معلومة، ومتقولش إنه بره مجالك ومتقولش كلام عام.)' });
                 const t2 = again && (again.reply || (again.values && again.values.text));
-                if (t2 && !/(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي)/.test(bare(String(t2)))) outText = String(t2);
+                if (t2 && !/(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خد بالك من نفسك)/.test(bare(String(t2)))) outText = String(t2);
             }
             const blocked = factGuard(text, outText);
             if (blocked) {
