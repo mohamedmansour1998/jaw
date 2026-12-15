@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>جو</title>
+<meta name="theme-color" content="#2f6f4f">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#f6f1ec;--card:#fff;--ink:#2b2320;--mute:#6b5d55;--acc:#2f6f4f;--warn:#a34a2a;--line:#e8dcd2}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+header{background:var(--acc);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:20px}header button{background:transparent;border:1px solid #ffffff66;color:#fff;border-radius:8px;padding:6px 10px;font-size:13px}
+main{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;white-space:pre-wrap;line-height:1.7}
+.me{align-self:flex-start;background:#dcefe3}
+.hint{color:var(--mute);font-size:13px}
+#mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--acc);color:#fff;font-size:34px;margin:0 auto;display:block;box-shadow:0 6px 18px #2f6f4f40}
+#mic.rec{background:var(--warn);animation:p 1s infinite}@keyframes p{50%{opacity:.65}}
+footer{padding:10px 14px 22px;background:var(--card);border-top:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center}
+button.act{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px}
+button.alt{background:#8a7a70;color:#fff;border:0;border-radius:10px;padding:11px 16px;font-size:15px}
+input[type=text],input[type=password],select,input[type=file]{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:15px;background:#fff}
+label{display:block;margin:10px 0 4px;font-size:14px;color:var(--mute)}
+a{color:var(--acc)}
+.src{font-size:13px;color:var(--mute)}.src a{word-break:break-all}
+.err{color:#a02020;font-size:14px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>جو</b><button id="gear">الإعدادات</button></header>
+<main id="log">
+  <div class="card">أهلًا. اضغط الميكروفون واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.
+  <br>تقدر تسجّل أي رقم من شغلك، تسأل عن اللي اتسجل، أو تسأل سؤال محتاج معلومة حديثة.
+  <br><span class="hint">الصوت بيتحوّل لنص على التليفون نفسه. لو سألت سؤال محتاج معلومة حديثة، هدور على النت وأقولك المصدر.</span></div>
+</main>
+<footer>
+  <button id="mic" aria-label="ابدأ التسجيل">🎤</button>
+  <div class="row" style="margin-top:8px">
+    <input type="text" id="type" placeholder="أو اكتب بدل ما تتكلم">
+    <button class="act" id="send">ابعت</button>
+  </div>
+  <div class="hint" id="status" style="margin-top:8px"></div>
+</footer>
+<section id="settings" class="card" hidden style="position:fixed;inset:0;margin:0;border-radius:0;overflow:auto;z-index:9">
+  <h3 style="margin-top:0">الإعدادات</h3>
+  <label>المزوّد</label>
+  <select id="provider"></select>
+  <label>الموديل</label>
+  <input type="text" id="model" dir="ltr">
+  <label>المفتاح (بيتخزن على التليفون بس)</label>
+  <input type="password" id="key" dir="ltr" placeholder="الصق المفتاح هنا">
+  <div class="hint" id="keyhelp" style="margin-top:8px"></div>
+  <div class="row" style="margin-top:14px"><button class="act" id="save">احفظ</button><button class="alt" id="close">قفل</button></div>
+  <hr style="margin:18px 0;border:0;border-top:1px solid var(--line)">
+  <label>اقرا ملف إكسل أو CSV من التليفون</label>
+  <input type="file" id="sheet" accept=".xlsx,.csv">
+  <div class="hint" id="sheetinfo"></div>
+</section>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

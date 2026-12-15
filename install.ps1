@@ -61,7 +61,7 @@ try {
     Log ('هدف التثبيت: ' + $dest)
     try { Log ('سياسات التنفيذ: ' + ((Get-ExecutionPolicy -List | ForEach-Object { $_.Scope.ToString() + '=' + $_.ExecutionPolicy.ToString() }) -join ', ')) } catch {}
     Log ('بروكسي: HTTP_PROXY=' + $env:HTTP_PROXY + ' HTTPS_PROXY=' + $env:HTTPS_PROXY)
-    if ($dest -match '[^\u0000-\u007F]') { Log 'تحذير: اسم المستخدم فيه حروف غير إنجليزية. لو حصلت مشاكل غريبة في المسار، قول لمحمد.' }
+    if ($dest -match '[^\u0000-\u007F]') { Log 'تحذير: اسم المستخدم فيه حروف غير إنجليزية. لو حصلت مشاكل غريبة في المسار، ده احتمال وارد.' }
 
     Step '1/7 فحص الجهاز والملفات'
     if ($PSVersionTable.PSVersion.Major -lt 5) { Fail 'نسخة PowerShell قديمة (أقل من 5).' 'محتاج ويندوز 10 أو أحدث.' }
@@ -172,7 +172,7 @@ try {
     Set-Content -Path $probe -Value "import('node:url').then(async u=>{const p=await import('node:path');return import(u.pathToFileURL(p.join(process.argv[2],'node_modules','puppeteer-core','lib','esm','puppeteer','puppeteer-core.js')).href)}).then(()=>console.log('puppeteer-ok')).catch(e=>{console.log('puppeteer-fail '+e.message);process.exit(3)})" -Encoding ASCII
     $pc = Run-Native $nodeExe @($probe, $dest)
     Remove-Item $probe -Force -ErrorAction SilentlyContinue
-    if ($pc -ne 0) { Fail 'مكتبة المتصفح اتنسخت بس مش بتتحمّل في Node.' 'ابعت install.log لمحمد.' }
+    if ($pc -ne 0) { Fail 'مكتبة المتصفح اتنسخت بس مش بتتحمّل في Node.' 'احتفظ بـ install.log، فيه تفاصيل الفشل.' }
 
     Step '5/7 فحص المتصفح'
     $browser = @(
@@ -245,5 +245,5 @@ try {
     Log ('INSTALL-OK')
     exit 0
 } catch {
-    Fail ('خطأ غير متوقع: ' + $_.Exception.Message + ' | ' + $_.InvocationInfo.PositionMessage) 'ابعت install.log لمحمد.'
+    Fail ('خطأ غير متوقع: ' + $_.Exception.Message + ' | ' + $_.InvocationInfo.PositionMessage) 'احتفظ بـ install.log، فيه تفاصيل الفشل.'
 }

@@ -174,7 +174,10 @@ export function validateIntent(obj) {
     const kind = String(obj.intent || obj.kind || '').trim();
     const allowed = ['log', 'ask_cycle', 'whatsapp_draft', 'help', 'chat', 'unknown'];
     if (!allowed.includes(kind)) return null;
-    const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {} };
+    const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {}, profile: {} };
+    if (obj.profile && typeof obj.profile === 'object') {
+        for (const k of ['name', 'work', 'notes']) if (obj.profile[k]) out.profile[k] = String(obj.profile[k]).slice(0, 200);
+    }
     if (kind === 'log') {
         const v = obj.values || {};
         const house = v.house === undefined || v.house === null ? null : String(v.house).trim();
@@ -182,7 +185,7 @@ export function validateIntent(obj) {
         const amount = v.amount === undefined || v.amount === null || v.amount === '' ? null : Number(v.amount);
         if (amount !== null && !Number.isFinite(amount)) return null;
         if (!field || amount === null) return null;
-        if (!['dead', 'feed', 'weight', 'med'].includes(field)) return null;
+        if (!/^[a-z_]{2,24}$/i.test(field)) return null;
         out.values = { house, field, amount, date: v.date ? String(v.date) : null };
     }
     return out;
@@ -221,9 +224,12 @@ export function localUnderstand(text) {
     return { intent: 'unknown', reply: 'مش متأكد إيه المطلوب. قول مثلًا: «عنبر 1 نافق 7» أو «صورة الدورة».', values: {} };
 }
 
-export const SYSTEM_PROMPT = `انت «جو»، مساعد مزارع دواجن مصري. بتتكلم مصري بسيط ومحترم، بجُمل قصيرة.
+export const SYSTEM_PROMPT = `انت «جو»، مساعد شخصي بيتكلم مصري بسيط ومحترم، بجُمل قصيرة.
+انت مبتعرفش حاجة عن المستخدم غير اللي هو قالهولك أو اللي في ملفاته. متفتكرش انه مزارع ولا ان عنده عنابر، ولا تخترع له شغل أو أسماء.
+لو المستخدم قال اسمه أو شغله أو عاداته، سجّلها في profile (اسم، شغل، ملاحظات) عشان تتذكرها بعدين.
 مهمتك تفهم طلب المزارع وترجّعه JSON بس، بالشكل ده:
-{"intent":"log|ask_cycle|whatsapp_draft|help|chat|unknown","values":{"house":"1","field":"dead|feed|weight|med","amount":7,"date":null},"reply":"رد قصير بالمصري"}
+{"intent":"log|ask_cycle|whatsapp_draft|help|chat|unknown","values":{"house":null,"field":"<اسم الحاجة اللي بيسجلها>","amount":null,"date":null},"profile":{},"reply":"رد قصير بالمصري"}
+- "field" كلمة قصيرة بالإنجليزي من اللي المستخدم بيقوله (dead, feed, weight, sales, reading...). متفترضش مجال شغل معين.
 قواعد صارمة:
 - متخترعش أي رقم. لو الرقم مش موجود في كلامه، خليه null وسيب intent=unknown.
 - لو الرقم أو العنبر مش واضح، اسأل في reply وسيب intent=unknown.

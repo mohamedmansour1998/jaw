@@ -82,7 +82,7 @@ goto :end
 :end
 echo.
 echo Full log / التسجيل الكامل: %MANSOUR_LOG%
-echo Send this file to Mohamed if something failed. / ابعت الملف ده لمحمد لو حاجة فشلت.
+echo Keep this file: it shows exactly which step failed. / احتفظ بالملف ده: بيوضح بالظبط الخطوة اللي فشلت.
 echo.
 pause
 endlocal
