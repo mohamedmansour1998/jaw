@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=65';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=65';
-import { readSpreadsheet } from './sheet/index.js?v=65';
-import { buildXlsx } from './sheet/write.js?v=65';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=66';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=66';
+import { readSpreadsheet } from './sheet/index.js?v=66';
+import { buildXlsx } from './sheet/write.js?v=66';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1231,7 +1231,7 @@ async function handleText(text, { spoke = false } = {}) {
                 store.set('heard', state.heard);
             }
         }
-        const res = rec ? { intent: 'log', values: rec.values, source: 'local', reply: '' } : await understand({
+        const askOpts = {
             text,
             provider: state.settings.provider,
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
@@ -1243,7 +1243,19 @@ async function handleText(text, { spoke = false } = {}) {
             history: state.history,
             facts: factsBlock(),
             timeoutMs: 16000
-        });
+        };
+        const failed = (r) => !!(r && r.source === 'local' && /timeout|all-failed|network|error|http/.test(String(r.reason || '')));
+        let res;
+        if (rec) res = { intent: 'log', values: rec.values, source: 'local', reply: '' };
+        else {
+            res = await understand(askOpts);
+            // محاولة تانية قبل ما يقول «مش قادر» — البطء مرة واحدة مش عطل
+            if (failed(res)) {
+                thinking.textContent = 'بفكر… (بجرّب تاني)';
+                const again = await understand(askOpts);
+                if (!failed(again)) res = again;
+            }
+        }
         stopThinking();
         if (res.profile && Object.keys(res.profile).length) {
             state.profile = { ...state.profile, ...res.profile };
@@ -1332,10 +1344,13 @@ async function handleText(text, { spoke = false } = {}) {
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             const blocked = factGuard(text, outText);
             if (blocked) {
-                // لو كان بيسأل عن خطة، الرد يبقى عن الخطة مش عن رقم
-                outText = /(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)
-                    ? 'مش هحط في الخطة حاجة مش من كلامك. قولّي انت عايز تعمل إيه بكرة وأنا أرتبه.'
-                    : blocked;
+                // نشيل الجملة اللي فيها الحاجة الغلط ونسيب الباقي، عشان يفضل يرد على اللي قاله
+                const parts = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
+                const kept = parts.filter((one) => !factGuard(text, one));
+                if (kept.length) outText = kept.join(' ').trim();
+                else if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)) outText = 'مش هحط في الخطة حاجة مش من كلامك. قولّي انت عايز تعمل إيه بكرة وأنا أرتبه.';
+                else if (!/(الرقم|كام|قد ايه|قد إيه)/.test(text)) outText = 'تمام يا صاحبي. خد بالك من نفسك، ولو تحب نحكي في حاجة تانية أنا معاك.';
+                else outText = blocked;
             }
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
             // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
