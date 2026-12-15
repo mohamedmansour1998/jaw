@@ -47,6 +47,7 @@
 
 | المزوّد | المفتاح من | ملاحظة |
 | --- | --- | --- |
+| Kado (الافتراضي) | https://kado.so/sign-up | مجاني بدون كارت، بحث مدمج في كل طلب، ومتموّل بإعلانات موضوعية |
 | Gemini | https://aistudio.google.com/apikey | طبقة مجانية بدون كارت، وبتدعم الصور والبحث في المجاني |
 | Groq | https://console.groq.com/keys | مجاني، سريع، حدود يومية |
 | OpenRouter | https://openrouter.ai/keys | موديلات مجانية بحدود |
@@ -111,6 +112,6 @@ Jaw (جو) is a personal assistant that speaks Egyptian Arabic, for Windows and 
 
 Phone app: https://mohamedmansour1998.github.io/jaw/app/
 
-Providers are one interface in `phone/app/llm.mjs` (Gemini, Groq, OpenRouter, Anthropic, and any OpenAI-compatible service with your own base URL), and you paste your own key in Settings; it is kept on the device. To add a provider in code, write a `build` function that returns `{ url, headers, body, parse }` and add it to `PROVIDERS`. The local on-device fallback keeps working when a provider fails or there is no key.
+Providers are one interface in `phone/app/llm.mjs`. Kado is the default (free, no card, web search built into every request); Gemini, Groq, OpenRouter, Anthropic and any OpenAI-compatible service with your own base URL are one click away. You paste your own key in Settings and it stays on the device. To add a provider in code, write a `build` function that returns `{ url, headers, body, parse }` and add it to `PROVIDERS`. The local on-device fallback keeps working when a provider fails or there is no key.
 
 Nothing Windows-specific has been run on Windows, and the phone app has not been run on a real phone. The camera path has been tested in a browser against a stubbed model reply, not against Google with a real key. Spoken replies use whatever Arabic voice the device has, so how they sound varies by phone. The table above says exactly what was tested and what was not.

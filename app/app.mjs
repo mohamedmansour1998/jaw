@@ -10,7 +10,8 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'gemini', model: PROVIDERS.gemini.defaultModel, key: '', baseUrl: '' }),
+    settings: store.get('settings', { provider: 'kado', model: PROVIDERS.kado.defaultModel, key: '', baseUrl: '' }),
+    deviceId: store.get('deviceId', ''),
     sheet: null,
     rows: store.get('rows', []),
     profile: store.get('profile', {}),
@@ -158,7 +159,11 @@ async function cameraJpeg(file, max = 1024) {
 
 async function lookAtPhoto(file) {
     if (state.busy) return;
-    if (!state.settings.key) {
+    if (!state.deviceId) {
+    state.deviceId = 'jaw-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
+    store.set('deviceId', state.deviceId);
+}
+if (!state.settings.key) {
         status('محتاج مفتاح الأول عشان أشوف الصورة.', true);
         speak('محتاج مفتاح الأول عشان أشوف الصورة. افتح الإعدادات.');
         paintSettings();
@@ -182,6 +187,7 @@ async function lookAtPhoto(file) {
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
             apiKey: state.settings.key,
             baseUrl: state.settings.baseUrl,
+            safetyId: state.deviceId,
             system: VISION_PROMPT,
             messages: [{ role: 'user', content: 'بص على الصورة وقولّي اللي فيها.' }],
             images: [{ mime: img.mime, data: img.data }]
@@ -323,6 +329,7 @@ async function handleText(text, { spoke = false } = {}) {
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
             apiKey: state.settings.key,
             baseUrl: state.settings.baseUrl,
+            safetyId: state.deviceId,
             context: cycleText()
         });
         thinking.remove();
@@ -372,6 +379,7 @@ async function handleText(text, { spoke = false } = {}) {
                         model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
                         apiKey: state.settings.key,
                         baseUrl: state.settings.baseUrl,
+                        safetyId: state.deviceId,
                         context: cycleText()
                     });
                     bubble(g.text || 'مالقيتش معلومة محدثة.');

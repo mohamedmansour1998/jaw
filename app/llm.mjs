@@ -40,6 +40,18 @@ export const PROVIDERS = {
             };
         }
     },
+    kado: {
+        label: 'Kado (\u0645\u062c\u0627\u0646\u064a \u0645\u0639 \u0628\u062d\u062b)',
+        defaultModel: 'kado',
+        keyUrl: 'https://kado.so/sign-up',
+        needsCard: false,
+        notes: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0643\u0627\u0631\u062a\u060c \u0648\u0641\u064a\u0647 \u0628\u062d\u062b \u0639\u0644\u0649 \u0627\u0644\u0646\u062a \u062c\u0648\u0651\u0647 \u0643\u0644 \u0637\u0644\u0628\u060c \u0648\u0628\u064a\u062a\u0645\u0648\u0651\u0644 \u0628\u0625\u0639\u0644\u0627\u0646\u0627\u062a \u0645\u0648\u0636\u0648\u0639\u064a\u0629.',
+        build(args) {
+            const req = openaiStyle('https://api.kado.so/v1/chat/completions')(args);
+            req.body.safety_identifier = args.safetyId || 'jaw-device';
+            return req;
+        }
+    },
     groq: {
         label: 'Groq',
         defaultModel: 'openai/gpt-oss-120b',
@@ -143,11 +155,11 @@ export class LlmError extends Error {
 }
 
 // طلب واحد. أي فشل بيرجع LlmError بنوع مفهوم، واللي بينده بيقرر يعمل إيه.
-export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 45000, grounded = false, json = false, images = null } = {}) {
+export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 45000, grounded = false, json = false, images = null, safetyId = null } = {}) {
     const spec = PROVIDERS[provider];
     if (!spec) throw new LlmError('config', 'مزوّد مش معروف: ' + provider);
     if (!apiKey) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
-    const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json, images });
+    const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json, images, safetyId });
     if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة (base URL).');
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
