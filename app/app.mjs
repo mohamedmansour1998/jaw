@@ -17,6 +17,7 @@ const state = {
     profile: store.get('profile', {}),
     persona: store.get('persona', { name: 'كلهم', avatar: '' }),
     voice: store.get('voice', true),
+    voiceName: store.get('voiceName', ''),
     speech: { phase: 'idle', pct: 0, sizeMB: 0 },
     lastDone: '',
     recorder: null,
@@ -27,16 +28,49 @@ const state = {
 
 // ---------- الكلام بصوت عالي: أي رد بيتقرا، عشان اللي مبيقراش يستخدمه ----------
 let arVoice = null;
+function allVoices() {
+    if (typeof speechSynthesis === 'undefined') return [];
+    return speechSynthesis.getVoices() || [];
+}
 function pickVoice() {
-    if (typeof speechSynthesis === 'undefined') return null;
-    const voices = speechSynthesis.getVoices() || [];
+    const voices = allVoices();
+    if (state.voiceName) {
+        const chosen = voices.find((v) => v.name === state.voiceName);
+        if (chosen) { arVoice = chosen; return arVoice; }
+    }
     const ar = voices.filter((v) => /^ar/i.test(v.lang || ''));
-    arVoice = ar.find((v) => /ar-EG|ar_EG/i.test(v.lang)) || ar.find((v) => /ar-SA|ar_SA/i.test(v.lang)) || ar[0] || null;
+    // العربي المصري الأول، وبعده أي عربي، وبعده أول صوت متاح
+    arVoice = ar.find((v) => /ar-EG|ar_EG/i.test(v.lang)) || ar.find((v) => /ar-SA|ar_SA/i.test(v.lang)) || ar[0] || voices[0] || null;
     return arVoice;
+}
+function paintVoicePicker() {
+    const sel = $('#voicePick');
+    if (!sel) return;
+    const voices = allVoices();
+    const ar = voices.filter((v) => /^ar/i.test(v.lang || ''));
+    sel.innerHTML = '';
+    const auto = document.createElement('option');
+    auto.value = '';
+    auto.textContent = ar.length ? 'تلقائي (أحسن عربي على الجهاز)' : 'تلقائي';
+    sel.appendChild(auto);
+    const list = ar.length ? ar : voices;
+    for (const v of list) {
+        const o = document.createElement('option');
+        o.value = v.name;
+        o.textContent = `${v.name} — ${v.lang}${v.localService ? '' : ' (أونلاين)'}`;
+        sel.appendChild(o);
+    }
+    sel.value = state.voiceName || '';
+    const help = $('#voiceHelp');
+    if (help) {
+        help.textContent = ar.length
+            ? `${ar.length} صوت عربي متاح على الجهاز. لو الصوت مش حلو: من إعدادات الأندرويد ← النطق وتحويل النص لكلام ← نزّل حزمة الصوت العربي، وارجع هنا.`
+            : 'مفيش صوت عربي على الجهاز. من إعدادات الأندرويد نزّل حزمة الصوت العربي، وبعدها هيظهر هنا.';
+    }
 }
 if (typeof speechSynthesis !== 'undefined') {
     pickVoice();
-    speechSynthesis.onvoiceschanged = pickVoice;
+    speechSynthesis.onvoiceschanged = () => { pickVoice(); paintVoicePicker(); };
 }
 function speakable(text) {
     return String(text || '')
@@ -607,6 +641,14 @@ function paintVoice() {
     const v = $('#voiceOn');
     if (v) v.value = state.voice ? '1' : '0';
 }
+$('#voicePick').onchange = (e) => {
+    state.voiceName = e.target.value;
+    store.set('voiceName', state.voiceName);
+    arVoice = null;
+    pickVoice();
+    speak('أهلاً، أنا كلهم. كده صوتي واضح؟');
+};
+$('#tryVoice').onclick = () => { arVoice = null; pickVoice(); speak('أهلاً، أنا كلهم. كده صوتي واضح؟'); };
 $('#voiceOn').onchange = (e) => {
     state.voice = e.target.value === '1';
     store.set('voice', state.voice);
@@ -654,7 +696,7 @@ $('#botNameInput').oninput = (e) => {
     paintPersona();
 };
 $('#share').onclick = shareLast;
-function openSettings() { paintSettings(); paintVoice(); $('#settings').hidden = false; }
+function openSettings() { paintSettings(); paintVoice(); paintVoicePicker(); $('#settings').hidden = false; }
 $('#whoBtn').onclick = openSettings;
 $('#menuBtn').onclick = openSettings;
 $('#close').onclick = () => { $('#settings').hidden = true; };
