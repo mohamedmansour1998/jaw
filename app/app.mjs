@@ -1,16 +1,115 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=93';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=93';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=93';
-import { readSpreadsheet } from './sheet/index.js?v=93';
-import { buildXlsx } from './sheet/write.js?v=93';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=94';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=94';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=94';
+import { readSpreadsheet } from './sheet/index.js?v=94';
+import { buildXlsx } from './sheet/write.js?v=94';
 
 const $ = (s) => document.querySelector(s);
 const store = {
     get(k, d) { try { const v = localStorage.getItem('jaw.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
+// ---------- القفل: كود ٦ أرقام على الجهاز، والسيرفر بيحفظ الهاش بس ----------
+const WORKER_BASE = 'https://kolahm.mohamed18mansour1998.workers.dev';
+const rawFetch = window.fetch.bind(window);
+function lockDevice() {
+    let d = store.get('lockDevice', '');
+    if (!d || String(d).length < 16) {
+        const rnd = (crypto.getRandomValues(new Uint8Array(24)) || []).reduce(function (a, b) { return a + b.toString(16).padStart(2, '0'); }, '');
+        d = rnd;
+        store.set('lockDevice', d);
+    }
+    return String(d);
+}
+// كل طلب رايح للسيرفر بياخد الكود معاه، والكود نفسه في المتصفح بس
+window.fetch = function (u, o) {
+    const url = typeof u === 'string' ? u : ((u && u.url) || '');
+    if (url.indexOf(WORKER_BASE) === 0) {
+        const code = store.get('lockCode', '');
+        const opts = Object.assign({}, o || {});
+        const h = Object.assign({}, (o && o.headers) || {});
+        if (code) h['x-kolahm-code'] = String(code);
+        opts.headers = h;
+        return rawFetch(u, opts);
+    }
+    return rawFetch(u, o);
+};
+async function lockApi(act, extra) {
+    const res = await rawFetch(WORKER_BASE + '/lock', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(Object.assign({ act: act, device: lockDevice() }, extra || {}))
+    });
+    let j = {};
+    try { j = await res.json(); } catch (e) {}
+    return Object.assign({ status: res.status }, j);
+}
+function lockShow(on) {
+    const el = $('#lock');
+    if (el) el.hidden = !on;
+}
+function lockError(t) { const e = $('#lockErr'); if (e) e.textContent = t || ''; }
+function lockSetupMode(on) {
+    $('#lockCode2').hidden = !on;
+    $('#lockForgot').hidden = on;
+    $('#lockTitle').textContent = on ? 'اقفل التطبيق بكود' : 'كلهم مقفول';
+    $('#lockMsg').textContent = on
+        ? 'اكتب كود من ٦ أرقام مرتين. الكود بيفضل على الجهاز ده، والسيرفر بيحفظ شكله المشفّر بس.'
+        : 'اكتب الكود اللي عملته عشان تفتح التطبيق.';
+    $('#lockGo').textContent = on ? 'احفظ الكود' : 'افتح';
+}
+let lockMode = 'unlock';
+async function lockBoot() {
+    let st = {};
+    try { st = await lockApi('state'); } catch (e) { st = {}; }
+    if (st.locked === false || st.status === 428) { lockMode = 'setup'; lockSetupMode(true); lockShow(true); return; }
+    if (st.locked === true) {
+        const local = store.get('lockCode', '');
+        if (local) {
+            const v = await lockApi('verify', { code: local }).catch(function () { return {}; });
+            if (v && v.ok) { lockShow(false); return; }
+            store.set('lockCode', '');
+        }
+        lockMode = 'unlock';
+        lockSetupMode(false);
+        lockShow(true);
+        return;
+    }
+    // السيرفر مش راضي يرد: منقفلش قدامه بالكامل، بس بنقوله
+    lockShow(false);
+}
+async function lockSubmit() {
+    const a = String($('#lockCode').value || '').trim();
+    lockError('');
+    if (!/^[0-9]{6}$/.test(a)) { lockError('الكود ٦ أرقام بالظبط.'); return; }
+    if (lockMode === 'setup') {
+        const b = String($('#lockCode2').value || '').trim();
+        if (a !== b) { lockError('الكودين مش زي بعض.'); return; }
+        const r = await lockApi('setup', { code: a });
+        if (r.ok) { store.set('lockCode', a); lockShow(false); return; }
+        if (r.error === 'exists') { lockMode = 'unlock'; lockSetupMode(false); lockError('فيه كود متسجل بالفعل. اكتبه.'); return; }
+        lockError('مش عارف أحفظ الكود دلوقتي. جرّب تاني.');
+        return;
+    }
+    if (lockMode === 'change') {
+        const nb = String($('#lockCode2').value || '').trim();
+        if (!/^[0-9]{6}$/.test(nb)) { lockError('الكود الجديد ٦ أرقام.'); return; }
+        const rc = await lockApi('change', { code: a, newCode: nb });
+        if (rc.ok) { store.set('lockCode', nb); lockShow(false); status('اتغير الكود.'); return; }
+        lockError('الكود القديم مش صح.');
+        return;
+    }
+    const v = await lockApi('verify', { code: a });
+    if (v.ok) { store.set('lockCode', a); lockShow(false); return; }
+    lockError('الكود مش صح.');
+}
+async function lockForgot() {
+    const r = await lockApi('reset');
+    if (r.ok) { lockMode = 'setup'; lockSetupMode(true); lockError('اتفتح. اكتب كود جديد.'); }
+    else lockError('الاسترجاع ده بيشتغل من الجهاز اللي عمل الكود بس.');
+}
 const state = {
     settings: store.get('settings', { provider: 'kolahm', model: PROVIDERS.kolahm.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
@@ -1821,6 +1920,26 @@ function rememberTurn(userText, replyText) {
     store.set('history', state.history);
 }
 
+$('#lockGo').onclick = lockSubmit;
+$('#lockChange').onclick = function () {
+    lockMode = 'change';
+    lockSetupMode(true);
+    $('#lockTitle').textContent = 'غيّر الكود';
+    $('#lockMsg').textContent = 'اكتب الكود القديم، وتحته الكود الجديد.';
+    $('#lockCode').value = '';
+    $('#lockCode2').value = '';
+    $('#lockCode2').placeholder = 'الكود الجديد';
+    lockError('');
+    lockShow(true);
+};
+$('#lockNow').onclick = function () {
+    store.set('lockCode', '');
+    location.reload();
+};
+$('#lockForgot').onclick = lockForgot;
+$('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
+$('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
+lockBoot();
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -1871,7 +1990,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=93'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=94'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';

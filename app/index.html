@@ -74,6 +74,14 @@ input[type=text],input[type=password],select,input[type=file]{width:100%;padding
 .src a{word-break:break-all;color:var(--acc2)}
 a{color:var(--acc2)}
 [hidden]{display:none!important}
+#lock{position:fixed;inset:0;background:#075e54;color:#fff;z-index:40;display:flex;align-items:center;justify-content:center;padding:20px}
+#lock .lockbox{width:100%;max-width:360px;background:#0b6b60;border-radius:18px;padding:18px}
+#lock h2{margin:0 0 6px;font-size:20px}
+#lock p{margin:0 0 12px;font-size:14px;line-height:1.7;color:#d7ece6}
+#lock input{width:100%;padding:14px;border-radius:12px;border:1px solid #0f7a6e;font-size:22px;text-align:center;letter-spacing:6px;background:#fff;color:#111b21;margin-bottom:10px}
+#lock button{width:100%;min-height:50px;border-radius:12px;border:0;font-size:17px;font-family:inherit;font-weight:700;background:#fff;color:#075e54}
+#lock button.alt2{background:transparent;color:#d7ece6;border:1px solid #2f8d81;margin-top:8px;font-weight:500}
+#lockErr{min-height:20px;font-size:14px;color:#ffd7d7;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -170,6 +178,11 @@ a{color:var(--acc2)}
       <div class="hint" id="keyhelp" style="margin-top:8px"></div>
     </details>
   </div>
+  <div class="box">
+    <label>قفل التطبيق</label>
+    <div class="row"><button class="act" id="lockChange" style="flex:1">غيّر الكود</button><button class="alt" id="lockNow" style="flex:1">اقفل دلوقتي</button></div>
+    <div class="hint">الكود بيفضل على الجهاز ده. لو نسيته، فيه «نسيت الكود؟» على شاشة القفل وبيشتغل من الجهاز ده بس.</div>
+  </div>
   <div class="box" id="sheetBox">
     <label>اقرا ملف إكسل من التليفون</label>
     <input type="file" id="sheet" accept=".xlsx,.csv">
@@ -178,6 +191,17 @@ a{color:var(--acc2)}
   </div>
   <div class="row"><button class="act" id="save" style="flex:1">احفظ</button><button class="alt" id="close" style="flex:1">قفل</button></div>
 </section>
-<script type="module" src="./app.mjs?v=93"></script>
+<section id="lock" hidden>
+  <div class="lockbox">
+    <h2 id="lockTitle">كلهم مقفول</h2>
+    <p id="lockMsg">اكتب كود من ٦ أرقام، وهو اللي بيفتح التطبيق على الجهاز ده.</p>
+    <div id="lockErr"></div>
+    <input id="lockCode" type="tel" inputmode="numeric" maxlength="6" placeholder="١٢٣٤٥٦" autocomplete="off">
+    <input id="lockCode2" type="tel" inputmode="numeric" maxlength="6" placeholder="تأكيد الكود" autocomplete="off" hidden>
+    <button id="lockGo">افتح</button>
+    <button id="lockForgot" class="alt2" hidden>نسيت الكود؟</button>
+  </div>
+</section>
+<script type="module" src="./app.mjs?v=94"></script>
 </body>
 </html>
