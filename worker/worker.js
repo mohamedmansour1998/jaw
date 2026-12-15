@@ -28,6 +28,45 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: corsFor(origin) });
     if (ALLOWED.indexOf(origin) < 0) return out({ error: 'forbidden' }, 403, origin);
     if (req.method !== 'POST') return out({ ok: true, service: 'kolahm' }, 200, origin);
+    // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
+    if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
+      if (!(env && env.GROQ_API_KEY)) return out({ error: 'no_key' }, 500, origin);
+      let buf = null;
+      try { buf = await req.arrayBuffer(); } catch (e) { return out({ error: 'no_body' }, 400, origin); }
+      if (!buf || buf.byteLength < 1200) return out({ error: 'empty' }, 400, origin);
+      if (buf.byteLength > 25 * 1024 * 1024) return out({ error: 'too_large', bytes: buf.byteLength }, 413, origin);
+      const ct = req.headers.get('content-type') || 'audio/wav';
+      const diag = [];
+      for (const m of ['whisper-large-v3-turbo', 'whisper-large-v3']) {
+        const t = Date.now();
+        try {
+          const fd = new FormData();
+          fd.append('file', new Blob([buf], { type: ct }), 'audio.wav');
+          fd.append('model', m);
+          fd.append('language', 'ar');
+          fd.append('response_format', 'json');
+          fd.append('temperature', '0');
+          const gr = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + env.GROQ_API_KEY },
+            body: fd,
+            signal: AbortSignal.timeout(90000)
+          });
+          if (gr.ok) {
+            const gj = await gr.json();
+            const text = String((gj && gj.text) || '').trim();
+            if (text) return out({ text: text, model: m, ms: Date.now() - t }, 200, origin);
+            diag.push({ m: m, e: 'empty' });
+          } else {
+            let bd = '';
+            try { bd = (await gr.text()).slice(0, 200); } catch (e) {}
+            diag.push({ m: m, s: gr.status, b: bd });
+            if (gr.status === 401 || gr.status === 403) break;
+          }
+        } catch (e) { diag.push({ m: m, e: 'timeout' }); }
+      }
+      return out({ error: 'transcribe_failed', diag: diag }, 502, origin);
+    }
     let body;
     try { body = await req.json(); } catch (e) { return out({ error: 'bad_json' }, 400); }
 
