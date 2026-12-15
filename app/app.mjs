@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=92';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=92';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=92';
-import { readSpreadsheet } from './sheet/index.js?v=92';
-import { buildXlsx } from './sheet/write.js?v=92';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=93';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=93';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=93';
+import { readSpreadsheet } from './sheet/index.js?v=93';
+import { buildXlsx } from './sheet/write.js?v=93';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1158,6 +1158,10 @@ function addMemories(list) {
     return added;
 }
 function forgetMemory(i) {
+    const gone = state.memories[i];
+    const slots = store.get('memSlots', {}) || {};
+    for (const k of Object.keys(slots)) { if (slots[k] === gone) delete slots[k]; }
+    store.set('memSlots', slots);
     state.memories.splice(i, 1);
     store.set('memories', state.memories);
     paintMemories();
@@ -1763,10 +1767,49 @@ async function handleText(text, { spoke = false } = {}) {
 
 // ذاكرة المحادثة: آخر الأدوار، عشان يفتكر من غير ما يعيد السؤال، وتفضل بعد إعادة التحميل
 // حقائق شخصية واضحة بتتحول لذكرى دايمة، عشان تفضل حتى لو المحادثة طالت
+// ---------- الذاكرة: بنستخرج من كلامه هو بس، سطر قصير لكل حاجة، ومفيش اختراع ----------
+const MEM_SLOTS = {
+    name: { re: /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,30})/, label: 'اسمه' },
+    work: { re: /(?:بشتغل|أشتغل|اشتغل|شغال)\s*(?:في|ب|ك)?\s*([^\n،,.؟!]{3,40})/, label: 'بيشتغل' },
+    city: { re: /(?:ساكن|عايش|مقيم)\s+(?:في|ف)?\s*([\u0600-\u06FF ]{3,25})/, label: 'ساكن في' },
+    habit: { re: /(?:بحاول\s*(?:أ|ا)?بطل|بحاول\s+ابطل|بطّلت|بطلت)\s+([^\n،,.؟!]{2,30})/, label: 'بيحاول يبطل' }
+};
+function normAr(t) { return String(t || '').replace(/[\u064B-\u0652]/g, '').replace(/\s+/g, ' ').trim(); }
+function extractMemorySlots(text) {
+    const t = normAr(text);
+    const out = [];
+    for (const key of Object.keys(MEM_SLOTS)) {
+        const slot = MEM_SLOTS[key];
+        const m = slot.re.exec(t);
+        if (!m) continue;
+        let v = String(m[1] || '').trim();
+        v = v.split(/\s+(?:و|وب|وع)\s+/)[0].split(/\s+/).slice(0, 4).join(' ').trim();
+        if (v.length < 2) continue;
+        out.push({ key: key, line: slot.label + ' ' + v });
+    }
+    return out;
+}
 function rememberFacts(userText) {
-    const m = /(اخويا|أخويا|ابويا|أبويا|امى|أمي|مراتى|مراتي|صاحبى|صاحبي|ابنى|ابني|ابنتى|ابنتي)\s+(?:اسمه|اسمها)\s+([^\s،,.؟!]{2,20})/.exec(String(userText || ''));
-    if (!m) return;
-    addMemories([`${m[1]} اسمه ${m[2]}`]);
+    const t = String(userText || '');
+    // أقارب: «اخويا اسمه …»
+    const rel = /(اخويا|أخويا|ابويا|أبويا|امى|أمي|مراتى|مراتي|صاحبى|صاحبي|ابنى|ابني|ابنتى|ابنتي)\s+(?:اسمه|اسمها)\s+([^\s،,.؟!]{2,20})/.exec(normAr(t));
+    if (rel) addMemories([`${rel[1]} اسمه ${rel[2]}`]);
+    const found = extractMemorySlots(t);
+    if (!found.length) return;
+    const slots = store.get('memSlots', {}) || {};
+    for (const f of found) {
+        if (slots[f.key] === f.line) continue;
+        const old = slots[f.key];
+        if (old) {
+            const i = state.memories.indexOf(old);
+            if (i >= 0) state.memories.splice(i, 1);
+        }
+        slots[f.key] = f.line;
+        if (!state.memories.includes(f.line)) state.memories.push(f.line);
+    }
+    store.set('memSlots', slots);
+    store.set('memories', state.memories);
+    paintMemories();
 }
 function rememberTurn(userText, replyText) {
     const clean = String(replyText || '').trim().slice(0, 600);
@@ -1828,7 +1871,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=92'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=93'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
