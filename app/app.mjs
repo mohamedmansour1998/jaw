@@ -718,8 +718,9 @@ function commitSheetRow(row) {
 }
 function downloadSheetCsv() {
     if (!state.sheetTable) return;
+    const cellText = (x) => (x && typeof x === 'object' ? (x.text ?? x.value ?? '') : (x ?? ''));
     const esc = (x) => {
-        const s = String(x ?? '');
+        const s = String(cellText(x));
         return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
     const lines = [state.sheetTable.headers.map(esc).join(',')].concat(state.sheetTable.rows.map((r) => r.map(esc).join(',')));
