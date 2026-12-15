@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=58';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=58';
-import { readSpreadsheet } from './sheet/index.js?v=58';
-import { buildXlsx } from './sheet/write.js?v=58';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=59';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=59';
+import { readSpreadsheet } from './sheet/index.js?v=59';
+import { buildXlsx } from './sheet/write.js?v=59';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -764,7 +764,7 @@ function summaryFromRecords(text) {
     const rows = (state.rows || []).map((r) => ({ when: 'اتسجل', what: `${r.amount} ${fieldPhrase(r.field, r.house)}`, house: String(r.house || '') }));
     const heard = (state.heard || []).map((h) => ({ when: h.when, what: h.what, house: (/عنبر\s*(\d+)/.exec(String(h.what || '')) || [])[1] || '' }));
     let all = rows.concat(heard);
-    if (barnNo) all = all.filter((x) => x.house === barnNo || String(x.what).indexOf('عنبر ' + barnNo) >= 0);
+    if (barnNo) all = all.filter((x) => !x.house || x.house === barnNo || String(x.what).indexOf('عنبر ' + barnNo) >= 0);
     if (!all.length) return barnNo ? `معنديش حاجة متسجلة لعنبر ${barnNo} في التطبيق.` : 'معنديش حاجة متسجلة في التطبيق لسه.';
     const seen = new Set();
     const lines = [];
