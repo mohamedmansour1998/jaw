@@ -1,4 +1,4 @@
-// جو: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
+// كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
 import { loadNawah } from './stt-nawah.js';
 import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs';
@@ -15,7 +15,7 @@ const state = {
     sheet: null,
     rows: store.get('rows', []),
     profile: store.get('profile', {}),
-    persona: store.get('persona', { name: 'جو', avatar: '' }),
+    persona: store.get('persona', { name: 'كلهم', avatar: '' }),
     voice: store.get('voice', true),
     lastDone: '',
     recorder: null,
@@ -70,10 +70,10 @@ function rememberDone(text) {
 }
 async function shareLast() {
     if (!state.lastDone) return;
-    const text = `${state.lastDone}\n\nجرّب جو (مجاني): ${SHARE_LINK}`;
+    const text = `${state.lastDone}\n\nجرّب كلهم (مجاني): ${SHARE_LINK}`;
     try {
         if (navigator.share) {
-            await navigator.share({ title: 'جو', text });
+            await navigator.share({ title: 'كلهم', text });
             status('اتشاركت.');
             return;
         }
@@ -119,15 +119,15 @@ function sourcesBlock(sources) {
 // ---------- شخصية المساعد: اسم وصورة، محفوظة على الجهاز ----------
 function paintPersona() {
     const { name, avatar } = state.persona;
-    document.title = name || 'جو';
-    $('#botname').textContent = name || 'جو';
+    document.title = name || 'كلهم';
+    $('#botname').textContent = name || 'كلهم';
     if (avatar) { $('#avatar').src = avatar; $('#avatar').hidden = false; }
     else { $('#avatar').hidden = true; }
     $('#pickAvatar').src = avatar || '';
     $('#pickAvatar').hidden = !avatar;
     $('#botNameInput').value = name || '';
     const hello = $('#hello');
-    if (hello) hello.textContent = `أهلًا. أنا ${name || 'جو'}. اضغط الميكروفون واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
+    if (hello) hello.textContent = `أهلًا. أنا ${name || 'كلهم'}. اضغط الزرار الكبير واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
 }
 
 // بتصغّر الصورة قبل التخزين: 256 بكسل وJPEG، عشان تفضل سريعة على تليفون متوسط
@@ -159,7 +159,24 @@ async function cameraJpeg(file, max = 1024) {
 
 async function lookAtPhoto(file) {
     if (state.busy) return;
-    if (!state.deviceId) {
+    // إعداد بضغطة واحدة: المفتاح بييجي في جزء الـ# من الرابط، بيتحفظ، وبعدين الجزء ده بيتشال من العنوان
+(function takeKeyFromLink() {
+    const h = location.hash || '';
+    const m = /(?:^#|&)key=([^&]+)/.exec(h);
+    if (!m) return;
+    try {
+        const key = decodeURIComponent(m[1]).trim();
+        if (key) {
+            state.settings = { ...state.settings, key };
+            store.set('settings', state.settings);
+            paintSettings();
+            status('المفتاح اتظبط على الجهاز.');
+        }
+    } catch {}
+    try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+})();
+
+if (!state.deviceId) {
     state.deviceId = 'jaw-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
     store.set('deviceId', state.deviceId);
 }
@@ -193,7 +210,7 @@ if (!state.settings.key) {
             images: [{ mime: img.mime, data: img.data }]
         });
         bubble(res.text.trim());
-        rememberDone(`جو بص على صورة وقال: ${res.text.trim().slice(0, 160)}`);
+        rememberDone(`كلهم بص على صورة وقال: ${res.text.trim().slice(0, 160)}`);
         status('');
     } catch (e) {
         const msg = e && e.kind === 'no-key' ? 'محتاج مفتاح.' : (e.message || 'مقدرتش أشوف الصورة.');
@@ -352,7 +369,7 @@ async function handleText(text, { spoke = false } = {}) {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
                 card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\n\n${cycleText()}`;
-                rememberDone(`جو سجّل معايا: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`);
+                rememberDone(`كلهم سجّل معايا: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`);
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
@@ -491,7 +508,7 @@ $('#avatarFile').onchange = async (e) => {
     } catch (err) { status('مقدرتش أقرا الصورة: ' + (err.message || err), true); }
 };
 $('#botNameInput').oninput = (e) => {
-    state.persona = { ...state.persona, name: e.target.value.trim().slice(0, 24) || 'جو' };
+    state.persona = { ...state.persona, name: e.target.value.trim().slice(0, 24) || 'كلهم' };
     store.set('persona', state.persona);
     paintPersona();
 };
@@ -534,7 +551,7 @@ if (!state.persona.avatar) {
     c.font = 'bold 44px system-ui';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText((state.persona.name || 'جو').slice(0, 1), 48, 52);
+    c.fillText((state.persona.name || 'كلهم').slice(0, 1), 48, 52);
     state.persona = { ...state.persona, avatar: av.toDataURL('image/png') };
     store.set('persona', state.persona);
     paintPersona();

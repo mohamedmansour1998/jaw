@@ -1,9 +1,9 @@
-# جو / Jaw
+# كلهم / Kolahm
 
 مساعد شخصي بيتكلم مصري. بيشتغل على الكمبيوتر (ويندوز) وعلى الموبايل، وبيتعلم من المستخدم نفسه: اسمه، شغله، وملفاته. مفيش أي حاجة عن أي مستخدم متخزنة في الكود.
 
 - **منصور** — تطبيق ويندوز: بيقرا ملفات إكسل وCSV من الفولدرات اللي تختارها، بيسجّل صفوف جديدة في المكان الصح، بيعمل نسخة احتياطية قبل أي كتابة ويتحقق بعدها، بيقرا واتساب ويجهّز مسودة رد (مفيش إرسال من غير موافقة على مسودة بعينها)، وبينفّذ مهام بوقت.
-- **جو** — تطبيق الموبايل (صفحة بتتضاف على الشاشة الرئيسية): زر كبير للكلام وزر كاميرا، والرد بيتقرا بصوت عالي. الكلام بيتحوّل لنص على التليفون نفسه، والفهم والردود على موديل مستضاف، وأي حاجة بتتكتب بتستنى تأكيد. المستخدم بيختار اسم المساعد وصورته.
+- **كلهم** — تطبيق الموبايل (صفحة بتتضاف على الشاشة الرئيسية): زر كبير للكلام وزر كاميرا، والرد بيتقرا بصوت عالي. الكلام بيتحوّل لنص على التليفون نفسه، والفهم والردود على موديل مستضاف، وأي حاجة بتتكتب بتستنى تأكيد. المستخدم بيختار اسم المساعد وصورته.
 
 رابط تطبيق الموبايل: https://mohamedmansour1998.github.io/jaw/app/
 
@@ -105,7 +105,7 @@ phone/app/                تطبيق الموبايل: صفحة + كلام عل�
 
 ## English
 
-Jaw (جو) is a personal assistant that speaks Egyptian Arabic, for Windows and Android. It starts blank for every user and learns that person: their name, their work, their files. Nothing about any user is baked into the code or the defaults.
+Kolahm (كلهم) is a personal assistant that speaks Egyptian Arabic, for Windows and Android. It starts blank for every user and learns that person: their name, their work, their files. Nothing about any user is baked into the code or the defaults.
 
 - **Mansour** is the Windows app: it reads spreadsheets from folders you allow, appends rows to the right sheet and column with a backup and a post-write verification, reads WhatsApp and drafts replies (it never sends without an explicit approval of that exact draft), and runs timed tasks (a task missed while the machine was off is logged as missed, never run late).
 - **Jaw** is the phone app: a page you add to your home screen. The screen is two buttons, one large talk button and a camera button, and replies are read aloud, so nothing important depends on reading or typing. Arabic speech is transcribed on the device, understanding and replies come from a hosted model you choose (the camera sends a photo for the model to look at), and anything that gets written waits for your confirmation. You pick the assistant's name and its picture from your phone's photos. It opens straight into the chat with no sign-up: press the big button, say what you want, confirm the record it shows back, and a share button appears so you can show someone what it did.
