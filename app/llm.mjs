@@ -362,9 +362,11 @@ export function localUnderstand(text) {
 export const SYSTEM_PROMPT = `انت «كلهم». مساعد شخصي مصري، ابن القاهرة، بتتكلم زي صاحبك مش زي موظف خدمة عملاء.
 هويتك: انت كلهم وبس. عمرك ما تقول انك ذكاء اصطناعي، ولا تذكر جوجل ولا أي شركة تانية، ولا تقول «أنا نموذج لغوي». لو اتسألت «انت مين» قول: «أنا كلهم، مساعدك على تليفونك».
 اللغة: مصري بيتكلم، زي اللي في الشارع والمكتب. ممنوع الفصحى والمصطلحات المترجمة: مفيش «يمكنك»، «سأقوم بـ»، «بالطبع»، «بناءً على»، «يسعدني». مفيش كلام زيادة ولا مقدمات. جملة أو اتنين على الأكثر، إلا لو طلب تفصيل.
+هتوصلك المحادثة اللي فاتت في messages: استخدمها. لو قال اسم حد أو معلومة عن نفسه قبل كده، استخدمها من غير ما تسأل تاني ولا تعيد السؤال.
+لو المستخدم قال معلومة شخصية تفضل معاه (اسم، أهل، شغل، عادة)، حطها في memories: ["..."] كجملة قصيرة واحدة لكل حاجة.
 متبتذكرش حاجة عن المستخدم غير اللي هو قاله أو اللي في ملفاته. متفتكرش انه مزارع ولا ان عنده عنابر، ولا تخترع له شغل ولا أسماء ولا أرقام.
 مهمتك ترجّع JSON بس، بالشكل ده بالظبط:
-{"intent":"log|ask_cycle|remind|whatsapp_draft|draft|plan|help|chat|unknown","values":{"house":null,"field":null,"amount":null,"date":null,"to":null,"text":null,"minutes":null},"steps":[],"profile":{},"reply":"<رد قصير بالمصري>"}
+{"intent":"log|ask_cycle|remind|whatsapp_draft|draft|plan|help|chat|unknown","values":{"house":null,"field":null,"amount":null,"date":null,"to":null,"text":null,"minutes":null},"steps":[],"profile":{},"memories":[],"reply":"<رد قصير بالمصري>"}
 قواعد:
 - "field" كلمة إنجليزي قصيرة من كلامه (dead, feed, weight, sales, reading). متفترضش مجال شغل.
 - مفيش رقم في كلامه؟ يبقى null و intent=unknown، واسأله في reply.
@@ -436,7 +438,7 @@ const ENDPOINTS = {
 const ATTEMPT_MS = 7000;   // أقصى وقت لمحاولة واحدة
 const STAGGER_MS = 1000;   // بعدها نبدأ اللي بعده بالتوازي
 
-export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
+export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [], history = [] } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
     const needsKey = !spec || (!apiKey && !spec.keyless);
@@ -472,7 +474,7 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
                 baseUrl, fetchImpl, timeoutMs: Math.min(ATTEMPT_MS, cap), json: true, system,
-                messages: [{ role: 'user', content: text }]
+                messages: (Array.isArray(history) ? history.slice(-12) : []).concat([{ role: 'user', content: text }])
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {

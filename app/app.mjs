@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=41';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=41';
-import { readSpreadsheet } from './sheet/index.js?v=41';
-import { buildXlsx } from './sheet/write.js?v=41';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=42';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=42';
+import { readSpreadsheet } from './sheet/index.js?v=42';
+import { buildXlsx } from './sheet/write.js?v=42';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -23,6 +23,7 @@ const state = {
     voiceName: store.get('voiceName', ''),
     speech: { phase: 'idle', pct: 0, sizeMB: 0 },
     memories: store.get('memories', []),
+    history: store.get('history', []),
     lastFallback: '',
     reminders: [],
     lastDone: '',
@@ -842,6 +843,7 @@ async function runPlan(steps) {
                         if (got && got.trim().length > 4) body = got.trim();
                     } catch {}
                     const card = bubble(`مسودة رسالة:\n\n${body}\n\nمفيش حاجة هتطلع غير لما تضغط «ابعت».`);
+                    rememberTurn(text, 'مسودة رسالة: ' + body);
                     const r2 = document.createElement('div');
                     r2.className = 'row';
                     const sendB = document.createElement('button');
@@ -1045,6 +1047,7 @@ async function handleText(text, { spoke = false } = {}) {
             safetyId: state.deviceId,
             context: cycleText(),
             memories: state.memories,
+            history: state.history,
             timeoutMs: 16000
         });
         stopThinking();
@@ -1080,6 +1083,7 @@ async function handleText(text, { spoke = false } = {}) {
                 card.textContent = `اتسجل ${v.amount} ${fieldPhrase(v.field, v.house)}.`
                     + (wrote ? `\nواتضاف صف في «${ltr(state.sheetTable.name)}». اضغط «نزّل الملف بعد التسجيل» وهتنزل نسخة من ملفك فيها الصف الجديد.` : '\nمفيش ملف مفتوح، فالتسجيل في سجل التطبيق بس.');
                 rememberDone(`كلهم سجّل معايا ${v.amount} ${fieldPhrase(v.field, v.house)}.`);
+                rememberTurn(text, `اتسجل ${v.amount} ${fieldPhrase(v.field, v.house)}.`);
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
@@ -1167,6 +1171,7 @@ async function handleText(text, { spoke = false } = {}) {
             }
             state.lastFallback = outText;
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
+            rememberTurn(text, intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
             if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز، من غير ما يوصل لخدمة.');
             const ask = (intro || res.source !== 'local') ? null : document.createElement('button');
             if (ask) {
@@ -1218,6 +1223,16 @@ async function handleText(text, { spoke = false } = {}) {
     }
     state.busy = false;
     paintStarters();
+}
+
+// ذاكرة المحادثة: آخر الأدوار، عشان يفتكر من غير ما يعيد السؤال، وتفضل بعد إعادة التحميل
+function rememberTurn(userText, replyText) {
+    const clean = String(replyText || '').trim().slice(0, 600);
+    if (!userText || !clean) return;
+    state.history.push({ role: 'user', content: String(userText).slice(0, 500) });
+    state.history.push({ role: 'assistant', content: clean });
+    if (state.history.length > 16) state.history = state.history.slice(-16);
+    store.set('history', state.history);
 }
 
 $('#hangUp').onclick = () => stopCall();
