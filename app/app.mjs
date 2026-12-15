@@ -1,7 +1,7 @@
 // جو: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
 import { loadNawah } from './stt-nawah.js';
-import { understand, askWithSources, localUnderstand, PROVIDERS } from './llm.mjs';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs';
 import { readSpreadsheet } from './sheet/index.js';
 
 const $ = (s) => document.querySelector(s);
@@ -14,11 +14,51 @@ const state = {
     sheet: null,
     rows: store.get('rows', []),
     profile: store.get('profile', {}),
+    persona: store.get('persona', { name: 'جو', avatar: '' }),
+    voice: store.get('voice', true),
     recorder: null,
     chunks: [],
     stt: null,
     busy: false
 };
+
+// ---------- الكلام بصوت عالي: أي رد بيتقرا، عشان اللي مبيقراش يستخدمه ----------
+let arVoice = null;
+function pickVoice() {
+    if (typeof speechSynthesis === 'undefined') return null;
+    const voices = speechSynthesis.getVoices() || [];
+    const ar = voices.filter((v) => /^ar/i.test(v.lang || ''));
+    arVoice = ar.find((v) => /ar-EG|ar_EG/i.test(v.lang)) || ar.find((v) => /ar-SA|ar_SA/i.test(v.lang)) || ar[0] || null;
+    return arVoice;
+}
+if (typeof speechSynthesis !== 'undefined') {
+    pickVoice();
+    speechSynthesis.onvoiceschanged = pickVoice;
+}
+function speakable(text) {
+    return String(text || '')
+        .replace(/https?:\/\/\S+/g, '')
+        .replace(/^\s*[•\-*]\s*/gm, '')
+        .replace(/[*_`#]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 600);
+}
+function speak(text) {
+    if (!state.voice || typeof speechSynthesis === 'undefined') return;
+    const clean = speakable(text);
+    if (!clean) return;
+    try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(clean);
+        const v = arVoice || pickVoice();
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : 'ar-EG';
+        u.rate = 0.98;
+        u.pitch = 1;
+        speechSynthesis.speak(u);
+    } catch {}
+}
 
 function status(t, isErr) {
     $('#status').textContent = t || '';
@@ -30,6 +70,7 @@ function bubble(text, cls = 'card') {
     d.textContent = text;
     $('#log').appendChild(d);
     $('#log').scrollTop = $('#log').scrollHeight;
+    if (!/\bme\b/.test(cls)) speak(text);
     return d;
 }
 function sourcesBlock(sources) {
@@ -47,6 +88,86 @@ function sourcesBlock(sources) {
         d.appendChild(a);
     }
     $('#log').appendChild(d);
+}
+
+// ---------- شخصية المساعد: اسم وصورة، محفوظة على الجهاز ----------
+function paintPersona() {
+    const { name, avatar } = state.persona;
+    document.title = name || 'جو';
+    $('#botname').textContent = name || 'جو';
+    if (avatar) { $('#avatar').src = avatar; $('#avatar').hidden = false; }
+    else { $('#avatar').hidden = true; }
+    $('#pickAvatar').src = avatar || '';
+    $('#pickAvatar').hidden = !avatar;
+    $('#botNameInput').value = name || '';
+    const hello = $('#hello');
+    if (hello) hello.textContent = `أهلًا. أنا ${name || 'جو'}. اضغط الميكروفون واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
+}
+
+// بتصغّر الصورة قبل التخزين: 256 بكسل وJPEG، عشان تفضل سريعة على تليفون متوسط
+async function shrinkImage(file, size = 256) {
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const sx = (bitmap.width - side) / 2;
+    const sy = (bitmap.height - side) / 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
+    return canvas.toDataURL('image/jpeg', 0.82);
+}
+
+// صورة الكاميرا: بنصغّرها قبل ما تتبعت، عشان تطلع سريعة وخفيفة على النت الضعيف
+async function cameraJpeg(file, max = 1024) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+    const w = Math.round(bitmap.width * scale);
+    const h = Math.round(bitmap.height * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    return { data: dataUrl.split(',')[1], mime: 'image/jpeg', preview: dataUrl };
+}
+
+async function lookAtPhoto(file) {
+    if (state.busy) return;
+    if (!state.settings.key) {
+        status('محتاج مفتاح الأول عشان أشوف الصورة.', true);
+        speak('محتاج مفتاح الأول عشان أشوف الصورة. افتح الإعدادات.');
+        paintSettings();
+        $('#settings').hidden = false;
+        return;
+    }
+    state.busy = true;
+    status('ببص على الصورة…');
+    try {
+        const img = await cameraJpeg(file);
+        const shot = document.createElement('img');
+        shot.src = img.preview;
+        shot.alt = 'الصورة اللي بعتها';
+        shot.className = 'card me';
+        shot.style.padding = '4px';
+        shot.style.maxWidth = '60%';
+        $('#log').appendChild(shot);
+        $('#log').scrollTop = $('#log').scrollHeight;
+        const res = await complete({
+            provider: state.settings.provider,
+            model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
+            apiKey: state.settings.key,
+            system: VISION_PROMPT,
+            messages: [{ role: 'user', content: 'بص على الصورة وقولّي اللي فيها.' }],
+            images: [{ mime: img.mime, data: img.data }]
+        });
+        bubble(res.text.trim());
+        status('');
+    } catch (e) {
+        const msg = e && e.kind === 'no-key' ? 'محتاج مفتاح.' : (e.message || 'مقدرتش أشوف الصورة.');
+        status(msg, true);
+        speak('مقدرتش أشوف الصورة. ' + msg);
+    }
+    state.busy = false;
 }
 
 // ---------- التسجيل: PCM خام ثم WAV 16 كيلو هرتز أحادي ----------
@@ -134,6 +255,10 @@ function cycleText() {
     return parts.join('\n\n');
 }
 
+// اسم الحاجة زي ما المستخدم بيقولها، من غير ما نفترض مجال شغل
+const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
+function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
+
 // ---------- المسار الأساسي ----------
 async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
@@ -141,9 +266,11 @@ async function handleText(text, { spoke = false } = {}) {
     bubble(text, 'card me');
     const thinking = bubble('بفكر…');
     try {
-        const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n]{2,40})/.exec(text);
+        const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,40})/.exec(text);
         if (named) {
-            state.profile = { ...state.profile, name: named[1].trim() };
+            // «اسمي سامي وبشتغل في محل» → الاسم «سامي» بس
+            const name = named[1].split(/\s+(?:و|وب|وع)/)[0].split(/\s+/).slice(0, 3).join(' ').trim();
+            state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
         }
         const res = await understand({
@@ -160,7 +287,7 @@ async function handleText(text, { spoke = false } = {}) {
         }
         if (res.intent === 'log') {
             const v = res.values;
-            const card = bubble(`${res.reply}\n\nهسجل: ${v.field === 'dead' ? 'نافق' : v.field === 'feed' ? 'علف' : v.field === 'weight' ? 'وزن' : 'دواء'} ${v.amount}${v.house ? ' في عنبر ' + v.house : ''}.\nمش هكتب حاجة غير لما تأكد.`);
+            const card = bubble(`هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\nمش هكتب حاجة غير لما تأكد.`);
             const row = document.createElement('div');
             row.className = 'row';
             const ok = document.createElement('button');
@@ -172,7 +299,7 @@ async function handleText(text, { spoke = false } = {}) {
             ok.onclick = () => {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
-                card.textContent = `اتسجل في سجل التطبيق: ${v.field} ${v.amount}${v.house ? ' عنبر ' + v.house : ''}.\n\n${cycleText()}`;
+                card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.\n\n${cycleText()}`;
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
@@ -181,9 +308,11 @@ async function handleText(text, { spoke = false } = {}) {
         } else if (res.intent === 'ask_cycle') {
             bubble(cycleText());
         } else {
-            bubble(res.reply || 'مش فاهم الطلب. جرّب: «عنبر 1 نافق 7».');
+            const intro = res.source === 'local' && state.profile.name && /(?:اسمي|انا اسمي|أنا اسمي|بشتغل|شغلي)/.test(text);
+            bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : (res.reply || 'مش فاهم الطلب. جرّب: «سجل مصروف 200».'));
             if (res.source === 'local') status('الرد ده من الفهم المحلي' + (res.reason ? ' (' + res.reason + ')' : ''));
-            const ask = document.createElement('button');
+            const ask = intro ? null : document.createElement('button');
+            if (ask) {
             ask.className = 'act';
             ask.textContent = 'دوّر على النت';
             ask.style.marginTop = '6px';
@@ -206,7 +335,8 @@ async function handleText(text, { spoke = false } = {}) {
                 }
                 ask.disabled = false;
             };
-            $('#log').appendChild(ask);
+            if (ask) $('#log').appendChild(ask);
+            }
         }
     } catch (e) {
         thinking.remove();
@@ -235,6 +365,40 @@ $('#mic').onclick = async () => {
         if (state.recorder) await stopRec().catch(() => {});
     }
 };
+const camFile = document.createElement('input');
+camFile.type = 'file';
+camFile.accept = 'image/*';
+camFile.capture = 'environment';
+camFile.hidden = true;
+document.body.appendChild(camFile);
+camFile.onchange = async (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (f) await lookAtPhoto(f);
+};
+$('#cam').onclick = () => camFile.click();
+$('#kb').onclick = () => {
+    $('#typeRow').classList.toggle('on');
+    if ($('#typeRow').classList.contains('on')) $('#type').focus();
+};
+$('#speakToggle').onclick = () => {
+    state.voice = !state.voice;
+    store.set('voice', state.voice);
+    paintVoice();
+    if (state.voice) speak('الصوت شغال.');
+    else if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+};
+function paintVoice() {
+    $('#speakToggle').classList.toggle('off', !state.voice);
+    $('#speakToggle').setAttribute('aria-label', state.voice ? 'الصوت شغال' : 'الصوت مقفول');
+    const v = $('#voiceOn');
+    if (v) v.value = state.voice ? '1' : '0';
+}
+$('#voiceOn').onchange = (e) => {
+    state.voice = e.target.value === '1';
+    store.set('voice', state.voice);
+    paintVoice();
+};
 $('#send').onclick = () => {
     const t = $('#type').value.trim();
     if (!t) return;
@@ -258,7 +422,23 @@ function paintSettings() {
     $('#keyhelp').textContent = p.notes + (p.keyUrl ? ' — المفتاح من: ' + p.keyUrl : '');
 }
 sel.onchange = () => { state.settings.provider = sel.value; state.settings.model = PROVIDERS[sel.value].defaultModel; paintSettings(); };
-$('#gear').onclick = () => { paintSettings(); $('#settings').hidden = false; };
+$('#pickAvatar').onclick = () => $('#avatarFile').click();
+$('#avatarFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+        const dataUrl = await shrinkImage(f);
+        state.persona = { ...state.persona, avatar: dataUrl };
+        store.set('persona', state.persona);
+        paintPersona();
+    } catch (err) { status('مقدرتش أقرا الصورة: ' + (err.message || err), true); }
+};
+$('#botNameInput').oninput = (e) => {
+    state.persona = { ...state.persona, name: e.target.value.trim().slice(0, 24) || 'جو' };
+    store.set('persona', state.persona);
+    paintPersona();
+};
+$('#whoBtn').onclick = () => { paintSettings(); $('#settings').hidden = false; };
 $('#close').onclick = () => { $('#settings').hidden = true; };
 $('#save').onclick = () => {
     state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim() };
@@ -284,5 +464,24 @@ $('#sheet').onchange = async (e) => {
 if (!state.settings.key) {
     status('مفيش مفتاح لسه. افتح الإعدادات والصق مفتاح Gemini المجاني.');
 }
+if (!state.persona.avatar) {
+    const av = document.createElement('canvas');
+    av.width = av.height = 96;
+    const c = av.getContext('2d');
+    c.fillStyle = '#2f6f4f';
+    c.beginPath();
+    c.arc(48, 48, 48, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#fff';
+    c.font = 'bold 44px system-ui';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText((state.persona.name || 'جو').slice(0, 1), 48, 52);
+    state.persona = { ...state.persona, avatar: av.toDataURL('image/png') };
+    store.set('persona', state.persona);
+    paintPersona();
+}
 paintSettings();
-window.__jaw = { handleText, state, cycleText };
+paintPersona();
+paintVoice();
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak };

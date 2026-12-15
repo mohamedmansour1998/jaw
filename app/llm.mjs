@@ -8,10 +8,15 @@ export const PROVIDERS = {
         keyUrl: 'https://aistudio.google.com/apikey',
         needsCard: false,
         notes: 'طبقة مجانية بدون كارت. في المجاني جوجل بتستخدم المحتوى لتحسين منتجاتها.',
-        build({ apiKey, model, system, messages, grounded, json }) {
+        build({ apiKey, model, system, messages, grounded, json, images }) {
+            const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+            if (images && images.length && contents.length) {
+                const last = contents[contents.length - 1];
+                for (const im of images) last.parts.push({ inline_data: { mime_type: im.mime, data: im.data } });
+            }
             const body = {
                 systemInstruction: { parts: [{ text: system }] },
-                contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+                contents,
                 generationConfig: { temperature: 0.2, maxOutputTokens: 800 }
             };
             if (json) body.generationConfig.responseMimeType = 'application/json';
@@ -57,13 +62,20 @@ export const PROVIDERS = {
         keyUrl: 'https://console.anthropic.com/settings/keys',
         needsCard: false,
         notes: 'مفيش طبقة مجانية رسمية. حساب جديد بياخد رصيد تجريبي صغير مرة واحدة بعد تأكيد التليفون. البحث بيتحاسب: 10 دولار لكل 1000 بحث + التوكنز.',
-        build({ apiKey, model, system, messages, grounded, json }) {
+        build({ apiKey, model, system, messages, grounded, json, images }) {
+            const msgs = messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }));
+            if (images && images.length && msgs.length) {
+                const last = msgs[msgs.length - 1];
+                last.content = [{ type: 'text', text: String(last.content) }].concat(
+                    images.map((im) => ({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } }))
+                );
+            }
             const body = {
                 model,
                 max_tokens: 800,
                 temperature: 0.2,
                 system: json ? system + '\n\nردّ بـJSON صحيح بس.' : system,
-                messages: messages.map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: m.content }))
+                messages: msgs
             };
             if (grounded) body.tools = [{ type: 'web_search_20260209', name: 'web_search' }];
             return {
@@ -103,18 +115,23 @@ export const PROVIDERS = {
 };
 
 function openaiStyle(fixedUrl) {
-    return ({ apiKey, model, system, messages, baseUrl }) => ({
+    return ({ apiKey, model, system, messages, baseUrl, json, images }) => {
+        const msgs = [{ role: 'system', content: system }, ...messages.map((m) => ({ role: m.role, content: m.content }))];
+        if (images && images.length && msgs.length > 1) {
+            const last = msgs[msgs.length - 1];
+            last.content = [{ type: 'text', text: String(last.content) }].concat(
+                images.map((im) => ({ type: 'image_url', image_url: { url: `data:${im.mime};base64,${im.data}` } }))
+            );
+        }
+        const body = { model, temperature: 0.2, max_tokens: 800, messages: msgs };
+        if (json) body.response_format = { type: 'json_object' };
+        return {
         url: fixedUrl || `${String(baseUrl || '').replace(/\/$/, '')}/chat/completions`,
         headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
-        body: {
-            model,
-            temperature: 0.2,
-            max_tokens: 800,
-            response_format: { type: 'json_object' },
-            messages: [{ role: 'system', content: system }, ...messages]
-        },
+        body,
         parse: (j) => ({ text: j.choices?.[0]?.message?.content || '', usage: { input: j.usage?.prompt_tokens || 0, output: j.usage?.completion_tokens || 0 } })
-    });
+        };
+    };
 }
 
 export class LlmError extends Error {
@@ -126,11 +143,11 @@ export class LlmError extends Error {
 }
 
 // طلب واحد. أي فشل بيرجع LlmError بنوع مفهوم، واللي بينده بيقرر يعمل إيه.
-export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 30000, grounded = false, json = false } = {}) {
+export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 45000, grounded = false, json = false, images = null } = {}) {
     const spec = PROVIDERS[provider];
     if (!spec) throw new LlmError('config', 'مزوّد مش معروف: ' + provider);
     if (!apiKey) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
-    const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json });
+    const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json, images });
     if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة (base URL).');
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
@@ -207,7 +224,7 @@ export function localUnderstand(text) {
         .trim();
     if (!t) return { intent: 'unknown', reply: 'مسمعتش حاجة. جرّب تاني.', values: {} };
     if (/(الدوره|الدورة|صورة|الوضع|cycle)/.test(t)) return { intent: 'ask_cycle', reply: '', values: {} };
-    if (/(مساعده|مساعدة|بتعمل ايه|help|تقدر تعمل)/i.test(t)) return { intent: 'help', reply: 'أسجّل النافق والعلف والوزن، وأقولك صورة الدورة. قول مثلًا: عنبر 1 نافق 7.', values: {} };
+    if (/(مساعده|مساعدة|بتعمل ايه|help|تقدر تعمل)/i.test(t)) return { intent: 'help', reply: 'أسجّل أي رقم بتقوله في سجلك، وأقرا ملف إكسل، وألخّص لك اللي اتسجل. قول مثلًا: «سجل مصروف 200» أو «صورة الدورة».', values: {} };
     const house = /(?:عنبر|قطيع|بيت|house)\s*([0-9\u0660-\u0669]+)/.exec(t);
     let field = null;
     for (const [k, re] of FIELD_WORDS) if (re.test(t)) { field = k; break; }
@@ -220,8 +237,14 @@ export function localUnderstand(text) {
             values: { house: houseId, field, amount: amounts[0], date: null }
         };
     }
-    if (field && amounts.length > 1) return { intent: 'unknown', reply: 'فيها أكتر من رقم. قول التسجيل لوحده: «عنبر 1 نافق 7».', values: {} };
-    return { intent: 'unknown', reply: 'مش متأكد إيه المطلوب. قول مثلًا: «عنبر 1 نافق 7» أو «صورة الدورة».', values: {} };
+    if (field && amounts.length > 1) return { intent: 'unknown', reply: 'فيها أكتر من رقم. قول التسجيل لوحده، زي: «سجل مصروف 200».', values: {} };
+    // من غير كلمات مجال محددة: «سجل <حاجة> <رقم>» بتشتغل مع أي شغل
+    const generic = /(?:سجل|سجّل|احفظ|ضيف|أضف)\s+([^\d\n]{2,24}?)\s*(\d+(?:\.\d+)?)/.exec(t);
+    if (generic && amounts.length === 1) {
+        const label = generic[1].replace(/\s+/g, ' ').trim();
+        return { intent: 'log', reply: `هسجل ${label} ${amounts[0]}. تمام؟`, values: { house: null, field: label, amount: amounts[0], date: null } };
+    }
+    return { intent: 'unknown', reply: 'مش متأكد إيه المطلوب. جرّب: «سجل مصروف 200» أو «صورة الدورة» أو «دوّر على النت».', values: {} };
 }
 
 export const SYSTEM_PROMPT = `انت «جو»، مساعد شخصي بيتكلم مصري بسيط ومحترم، بجُمل قصيرة.
@@ -236,6 +259,14 @@ export const SYSTEM_PROMPT = `انت «جو»، مساعد شخصي بيتكلم
 - أي رسالة لحد تبقى مسودة بس، ومينفعش تقول إنها اتبعتت.
 - متحسبش أرقام من دماغك. لو محتاج أرقام، اطلبها من التطبيق.
 - الرد بالمصري، من غير فصحى متكلّفة.`;
+
+// الصور: الموديل بيبص ويوصف ويجاوب. القراءة بس — أي كتابة بتمر على نفس شاشة التأكيد.
+export const VISION_PROMPT = `انت «جو»، مساعد شخصي بيتكلم مصري بسيط.
+المستخدم بعتلك صورة من كاميرا تليفونه. قول له اللي فيها بجمل قصيرة جدًا، من غير أي كلام زيادة.
+- لو الصورة فيها ورق أو شاشة أو أرقام: اقرا المهم بس (الاسم، التاريخ، الأرقام المهمة) وقوله.
+- متخترعش أي رقم مش باين في الصورة. لو حاجة مش واضحة قول «مش باينة».
+- متقولش انك حفظت أو سجلت حاجة. الكتابة بتحصل بس بعد ما هو يأكد.
+- الرد بالمصري، أقصر ما يمكن، عشان هيتقري عليه بصوت عالي.`;
 
 // سؤال محتاج معلومات حديثة: بنسأل بالمصري، وبنرجّع المصادر مع الإجابة.
 // المصادر بتيجي من بحث جوجل جوه المزوّد، ومبنعرضش أي معلومة من غير مصدر لو السؤال factual.
