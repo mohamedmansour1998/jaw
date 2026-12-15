@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=14';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=14';
-import { readSpreadsheet } from './sheet/index.js?v=14';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=15';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=15';
+import { readSpreadsheet } from './sheet/index.js?v=15';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -180,7 +180,7 @@ async function startKadoConnect() {
     const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
     const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
-    sessionStorage.setItem('kolahm.pkce', JSON.stringify({ verifier, state }));
+    localStorage.setItem('kolahm.pkce', JSON.stringify({ verifier, state, at: Date.now() }));
     const u = new URL('https://kado.so/oauth/authorize');
     u.searchParams.set('response_type', 'code');
     u.searchParams.set('client_id', KADO_CLIENT_ID);
@@ -200,11 +200,13 @@ async function finishKadoConnect() {
         if (q.get('error')) { status('Kado رفض الاتصال: ' + q.get('error'), true); return true; }
         return false;
     }
-    const saved = JSON.parse(sessionStorage.getItem('kolahm.pkce') || '{}');
-    sessionStorage.removeItem('kolahm.pkce');
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('kolahm.pkce') || '{}'); } catch {}
+    localStorage.removeItem('kolahm.pkce');
+    const fresh = saved && saved.at && Date.now() - saved.at < 10 * 60 * 1000;
     history.replaceState(null, '', location.pathname);
-    if (!state || state !== saved.state) {
-        status('الرجوع من الحساب مش مظبوط. جرّب الاتصال تاني.', true);
+    if (!state || !fresh || state !== saved.state) {
+        connectMsg('الرجوع من الحساب مش مظبوط. جرّب الاتصال تاني.');
         return true;
     }
     try {
@@ -232,7 +234,7 @@ async function finishKadoConnect() {
         status('اتوصل بالحساب. جاهز.');
         speak('اتوصلت بحسابك. جاهز.');
     } catch (e) {
-        status('الاتصال مش راضي يخلص: ' + (e.message || e), true);
+        connectMsg('الاتصال مش راضي يخلص: ' + (e.message || e));
     }
     return true;
 }
@@ -1191,6 +1193,11 @@ $('#botNameInput').oninput = (e) => {
     paintPersona();
 };
 $('#share').onclick = shareLast;
+function connectMsg(msg) {
+    const el = $('#connectMsg');
+    if (el) el.textContent = msg || '';
+    status(msg || '');
+}
 function openSettings() { paintSettings(); paintVoice(); paintVoicePicker(); paintMemories(); $('#settings').hidden = false; }
 $('#whoBtn').onclick = openSettings;
 $('#menuBtn').onclick = openSettings;
