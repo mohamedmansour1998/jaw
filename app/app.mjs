@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=22';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=22';
-import { readSpreadsheet } from './sheet/index.js?v=22';
-import { buildXlsx } from './sheet/write.js?v=22';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=23';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=23';
+import { readSpreadsheet } from './sheet/index.js?v=23';
+import { buildXlsx } from './sheet/write.js?v=23';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1104,7 +1104,7 @@ async function handleText(text, { spoke = false } = {}) {
             }
             state.lastFallback = outText;
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
-            if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز' + (REASON_AR[res.reason] ? ' — ' + REASON_AR[res.reason] : ''));
+            if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز، من غير ما يوصل لخدمة.');
             const ask = intro ? null : document.createElement('button');
             if (ask) {
             ask.className = 'act';
@@ -1283,7 +1283,7 @@ if (location.protocol === 'https:' && !/localhost|127\.0\.0\.1/.test(location.ho
     const c = $('#connect');
     if (c) { c.disabled = true; c.style.opacity = '.55'; }
     const m = $('#connectMsg');
-    if (m) m.textContent = 'الاتصال بحساب Kado محتاج تطبيق مثبّت أو سيرفر؛ من صفحة ويب Kado بيرفض الطلبات. التطبيق شغال عادي من غير أي حساب.';
+    if (m) m.textContent = 'الاتصال بحساب خارجي محتاج تطبيق مثبّت أو سيرفر؛ من صفحة الويب الخدمة بترفض الطلبات. التطبيق شغال عادي من غير أي حساب.';
 }
 $('#save').onclick = () => {
     state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim(), baseUrl: $('#baseUrl').value.trim() };
