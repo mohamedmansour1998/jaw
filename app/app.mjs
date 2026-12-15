@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=95';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=95';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=95';
-import { readSpreadsheet } from './sheet/index.js?v=95';
-import { buildXlsx } from './sheet/write.js?v=95';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=96';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=96';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=96';
+import { readSpreadsheet } from './sheet/index.js?v=96';
+import { buildXlsx } from './sheet/write.js?v=96';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1454,8 +1454,16 @@ async function handleText(text, { spoke = false } = {}) {
         if (/(فاكرني|فاكرنى|فاكر عني|فاكر عنى|انت فاكر|إنت فاكر|افتكرني|بتفكرني)/.test(bare(text))) {
             stopThinking();
             const known = (state.memories || []).slice(-10);
+            const toYou = function (m) {
+                return String(m)
+                    .replace(/^اسمه\s+/, 'إنك ')
+                    .replace(/^بيشتغل\s+/, 'وبتشتغل ')
+                    .replace(/^ساكن في\s+/, 'وساكن في ')
+                    .replace(/^بيحاول يبطل\s+/, 'وبتحاول تبطل ')
+                    .replace(/^بيكتب\s+/, 'وبتكتب ');
+            };
             const body = known.length
-                ? 'فاكر طبعاً: ' + known.join('، ') + '.'
+                ? 'فاكر طبعاً ' + known.map(toYou).join('، ') + '.'
                 : 'لسه مفيش حاجة عنك. قولّي اسمك وبتشتغل في إيه وأنا هفتكرها.';
             bubble(body);
             rememberTurn(text, body);
@@ -2014,7 +2022,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=95'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=96'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';

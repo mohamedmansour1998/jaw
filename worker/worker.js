@@ -52,6 +52,23 @@ function stripHtml(html) {
   t = t.replace(/[ \t\u00a0]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
   return { title: title, desc: desc, text: t };
 }
+async function tavilyExtract(env, url, t0) {
+  if (!(env && env.TAVILY_API_KEY)) return null;
+  try {
+    const r = await fetch('https://api.tavily.com/extract', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ api_key: env.TAVILY_API_KEY, urls: [url], extract_depth: 'basic' }),
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const item = (j && j.results && j.results[0]) || null;
+    const text = String((item && (item.raw_content || item.content)) || '').replace(/\n{3,}/g, '\n\n').slice(0, 12000);
+    if (!text || text.length < 200) return null;
+    return { url: url, title: String((item && item.title) || '').slice(0, 300), text: text, chars: text.length, ms: Date.now() - t0, via: 'tavily' };
+  } catch (e) { return null; }
+}
 async function sha256hex(x) {
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(x)));
   return [...new Uint8Array(d)].map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
@@ -173,6 +190,17 @@ export default {
       let target = String((fb && fb.url) || '').trim();
       if (!/^https?:\/\//i.test(target)) return out({ error: 'bad_url' }, 400, origin);
       const t0 = Date.now();
+      // يوتيوب بيرفض طلبات السيرفر، فبنجيب العنوان والوصف من oembed الأول
+      if (/youtube\.com|youtu\.be/i.test(target)) {
+        try {
+          const om = await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(target), { signal: AbortSignal.timeout(8000) });
+          if (om.ok) {
+            const oj = await om.json();
+            const t = 'فيديو يوتيوب: ' + (oj.title || '') + ' — القناة: ' + (oj.author_name || '');
+            return out({ url: target, title: (oj.title || '').slice(0, 300), text: t, chars: t.length, ms: Date.now() - t0, via: 'oembed' }, 200, origin);
+          }
+        } catch (e) {}
+      }
       let cur = target;
       let res = null;
       let hops = 0;
@@ -199,7 +227,11 @@ export default {
       }
       if (!res) return out({ error: 'fetch_failed' }, 502, origin);
       if (hops > 3) return out({ error: 'too_many_redirects' }, 400, origin);
-      if (!res.ok) return out({ error: 'http_' + res.status }, 502, origin);
+      if (!res.ok) {
+        const tav = await tavilyExtract(env, target, t0);
+        if (tav) return out(tav, 200, origin);
+        return out({ error: 'http_' + res.status }, 502, origin);
+      }
       const ctype = (res.headers.get('content-type') || '').toLowerCase();
       let raw = '';
       try {
