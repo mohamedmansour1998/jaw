@@ -74,7 +74,8 @@ export function kaldiFbank(pcm, cfg = {}) {
     const preemph = cfg.features.preemphasis ?? 0.97;
     const dcOffset = cfg.features.remove_dc_offset !== false;
     const scale = cfg.features.input_scale || 32768;
-    const floor = cfg.features.energy_floor || 1e-10;
+    // Kaldi بيحط أرضية الطاقة على epsilon بتاع float (1.19e-7)، مش على energy_floor.
+    const floor = 1.1920929e-7;
     const snip = cfg.features.snip_edges !== false;
     let fftSize = 1;
     while (fftSize < frameLen) fftSize <<= 1;
@@ -118,9 +119,10 @@ export function kaldiFbank(pcm, cfg = {}) {
             const w = banks[b];
             let e = 0;
             for (let i = 0; i <= fftSize / 2; i++) if (w[i]) e += w[i] * power[i];
-            feats[f * numBins + b] = Math.log(Math.max(e, floor));
+            feats[b * numFrames + f] = Math.log(Math.max(e, floor));
         }
     }
+    // الترتيب [dim][frames] زي ما الـencoder بيستنى (مش [frames][dim]).
     return { features: feats, frames: numFrames, dim: numBins };
 }
 
