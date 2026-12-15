@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=69';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=69';
-import { readSpreadsheet } from './sheet/index.js?v=69';
-import { buildXlsx } from './sheet/write.js?v=69';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=70';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=70';
+import { readSpreadsheet } from './sheet/index.js?v=70';
+import { buildXlsx } from './sheet/write.js?v=70';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1138,6 +1138,31 @@ function factGuard(userText, reply) {
     return '';
 }
 
+// ---------- سؤال عن المساعد نفسه: ما يتجاوبش بأرقام شغله ----------
+function selfAnswer(text) {
+    const t = bare(text);
+    if (!/(انت مين|مين انت|انت ايه|بتشتغل على ايه|بتعمل ايه|تقدر تعمل ايه|بتعرف تعمل ايه|اسمك ايه|انت مين بالظبط|هتعمل ايه ليا)/.test(t)) return '';
+    return 'أنا كلهم، مساعدك على تليفونك. بكتب رسايل، بفكرك بمواعيدك، باسجل أرقامك وبالخصلك يومك. أنا على التليفون بس، مش بشتغل في العنبر.';
+}
+// ترقيم الخطة يبقى 1،2،3 مهما كتب الموديل
+function tidyNumbers(t) {
+    let i = 0;
+    return String(t || '').replace(/(^|[\s\n])(\d{1,2})([.)-])\s+/g, (m, pre, n, dot) => pre + (++i) + dot + ' ');
+}
+// رقم اتسجل عندنا مايتحولش لأمر تنفيذي في خطة
+function noRecordAsOrder(t) {
+    const nums = new Set();
+    for (const h of (state.heard || [])) for (const m of String(h.what || '').match(/\d+/g) || []) nums.add(m);
+    for (const r of (state.rows || [])) nums.add(String(r.amount));
+    const out = String(t || '').split(/(?<=[.!؟])\s+/).map((one) => {
+        const m = /(ظبط|اضبط|خلي|حدد|نزل|خفض|زود|كبر|ارفع)\D{0,25}(\d+)/.exec(one);
+        if (!m || !nums.has(m[2])) return one;
+        const word = (one.match(/(علف|نافق|نفوق|وزن|دواء)/) || [])[1] || 'الرقم';
+        return `راجع ${word} اللي اتسجل (${m[2]}) وشوف لو محتاج تعديل.`;
+    });
+    return out.join(' ');
+}
+
 // ---------- مسودة الرسالة: بتفضل مسودة لحد ما هو يبعت ----------
 function showDraftCard(v0) {
     const v = { ...v0, text: cleanDraft(v0 && v0.text) };
@@ -1180,6 +1205,9 @@ function showDraftCard(v0) {
     row.append(send, copy, cancel);
     $('#log').appendChild(row);
     state.pendingDraft = v.text;
+    state.history.push({ role: 'assistant', content: 'مسودة رسالة جاهزة: ' + v.text });
+    if (state.history.length > 28) state.history = state.history.slice(-28);
+    store.set('history', state.history);
     return true;
 }
 
@@ -1188,6 +1216,7 @@ async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
     // المسودة اللي على الشاشة بتتعدّل في الدور اللي بعده بس
     const draftPending = !!state.pendingDraft;
+    const prevDraft = state.pendingDraft || '';
     state.pendingDraft = '';
     state.busy = true;
     bubble(text, 'card me');
@@ -1205,6 +1234,15 @@ async function handleText(text, { spoke = false } = {}) {
             const name = named[1].split(/\s+(?:و|وب|وع)/)[0].split(/\s+/).slice(0, 3).join(' ').trim();
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
+        }
+        const me = selfAnswer(text);
+        if (me) {
+            stopThinking();
+            bubble(me);
+            rememberTurn(text, me);
+            state.busy = false;
+            paintStarters();
+            return;
         }
         const op = opinionFromRecords(text);
         if (op) {
@@ -1342,6 +1380,7 @@ async function handleText(text, { spoke = false } = {}) {
             // الرد لازم يبقى نص: بعض الموديلات بترجع جوه الرد حاجة متداخلة
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
+            outText = tidyNumbers(noRecordAsOrder(outText));
             const blocked = factGuard(text, outText);
             if (blocked) {
                 // نشيل الجملة اللي فيها الحاجة الغلط ونسيب الباقي، عشان يفضل يرد على اللي قاله
@@ -1389,7 +1428,15 @@ async function handleText(text, { spoke = false } = {}) {
             const wantsReminder = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى)/.test(text);
             const editOfDraft = draftPending && !wantsReminder && /(بكره|بكرة|مش النهاردة|خليها|غير|بلاش|لا |مش كده|تعديل)/.test(text);
             if (!intro && (askedToWrite || editOfDraft)) {
-                if (showDraftCard({ to: '', text: outText })) {
+                let draftBody = outText;
+                if (editOfDraft) {
+                    const day = /(بكره|بكرة)/.test(text) ? 'بكرة' : (/النهاردة/.test(text) ? 'النهاردة' : '');
+                    if (day && draftBody.indexOf(day) < 0) {
+                        const base = String(prevDraft || '').replace(/(النهاردة|دلوقتي|بكره|بكرة)/g, '').replace(/\s+/g, ' ').replace(/[.،]\s*$/, '').trim();
+                        draftBody = base ? base + ' ' + day + '.' : draftBody;
+                    }
+                }
+                if (showDraftCard({ to: '', text: draftBody })) {
                     rememberTurn(text, 'مسودة رسالة جاهزة، مستنية موافقته.');
                     state.busy = false;
                     paintStarters();
