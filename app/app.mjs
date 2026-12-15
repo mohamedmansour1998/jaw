@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=81';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=81';
-import { readSpreadsheet } from './sheet/index.js?v=81';
-import { buildXlsx } from './sheet/write.js?v=81';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=82';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=82';
+import { readSpreadsheet } from './sheet/index.js?v=82';
+import { buildXlsx } from './sheet/write.js?v=82';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -178,6 +178,60 @@ function bubble(text, cls = 'card') {
     $('#log').scrollTop = $('#log').scrollHeight;
     if (!/\bme\b/.test(cls)) speak(text);
     return d;
+}
+function imageCard(url) {
+    const d = document.createElement('div');
+    d.className = 'card imgcard';
+    const im = document.createElement('img');
+    im.src = url;
+    im.alt = 'صورة';
+    im.style.maxWidth = '100%';
+    im.style.borderRadius = '12px';
+    im.style.display = 'block';
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.setAttribute('download', 'kolahm.jpg');
+    a.textContent = 'نزّل الصورة';
+    a.style.display = 'inline-block';
+    a.style.marginTop = '8px';
+    a.style.fontSize = '14px';
+    d.append(im, a);
+    $('#log').appendChild(d);
+    $('#log').scrollTop = $('#log').scrollHeight;
+    return { card: d, img: im };
+}
+async function imageAnswer(text) {
+    const thinking = bubble('•••', 'card think');
+    const stop = function () { try { thinking.remove(); } catch (e) {} };
+    let en = '';
+    try {
+        en = await chatReply({
+            text: 'حوّل طلب الصورة ده لوصف انجليزي قصير للرسم (سطر واحد، أقل من 200 حرف، وصف بصري بس من غير أي كلام تاني):\n' + text,
+            history: [], memories: [], facts: 'ردّ بس بوصف انجليزي واحد. ممنوع أي شرح أو ترجمة أو علامات تنصيص.',
+            baseUrl: state.settings.baseUrl, timeoutMs: 12000
+        });
+    } catch (e) { en = ''; }
+    en = String(en || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
+    if (!en) en = text;
+    const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
+    const made = imageCard(url);
+    const ok = await new Promise(function (resolve) {
+        const done = function (v) { resolve(v); };
+        made.img.onload = function () { done(true); };
+        made.img.onerror = function () { done(false); };
+        setTimeout(function () { done(made.img.naturalWidth > 0); }, 25000);
+    });
+    stop();
+    if (!ok) {
+        try { made.card.remove(); } catch (e) {}
+        bubble('الصورة ما طلعتش. تحب أجرّب تاني؟');
+        rememberTurn(text, 'الصورة ما طلعتش');
+        return;
+    }
+    rememberTurn(text, 'صورة');
+    return;
 }
 function sourcesBlock(sources) {
     if (!sources || !sources.length) return;
@@ -1297,6 +1351,13 @@ async function handleText(text, { spoke = false } = {}) {
                 store.set('heard', state.heard);
             }
         }
+        const wantsImage = /(اعملي صورة|اعمل صورة|اعمل لي صورة|اعمليلى صورة|ارسملي|ارسم لى|ارسم لي|ارسم|لوجو|لوغو|ديزاين|صورة ل|صوّر|صور لي|عايز صورة|عاوز صورة)/.test(bare(text));
+        if (wantsImage) {
+            await imageAnswer(text);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         const structured = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى|اكتب رسالة|اكتب رساله|ابعت|سجل|سجللي|لخصلي|لخص لى|اللي اتسجل|سجلي|اعمل خطة|اعمل خطه|نظملي|نظم لى)/.test(bare(text));
         if (!structured) {
             const webNeeded = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bare(text));
@@ -1327,6 +1388,11 @@ async function handleText(text, { spoke = false } = {}) {
             if (outText && deflectRe.test(bare(outText))) {
                 const again = await chatReply({ text: text + '\n(جاوب على السؤال ده نفسه بمعلومة حقيقية، من غير أي تهرب.)', history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 18000 }).catch(function () { return ''; });
                 if (again && !deflectRe.test(bare(again))) outText = again;
+            }
+            if (searchCtx && outText) {
+                const sents = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
+                while (sents.length > 1 && /(المصادر|النتائج|البحث)[^.؟]{0,60}(لا تحدد|مش محددة|مش بتحدد|لا تذكر|مذكرتش|مفيش|مش محددانلي|محدد)/.test(sents[0])) sents.shift();
+                outText = sents.join(' ').trim();
             }
             const blockedChat = outText ? factGuard(text, outText) : '';
             if (blockedChat) {
