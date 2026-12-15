@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=80';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=80';
-import { readSpreadsheet } from './sheet/index.js?v=80';
-import { buildXlsx } from './sheet/write.js?v=80';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=81';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=81';
+import { readSpreadsheet } from './sheet/index.js?v=81';
+import { buildXlsx } from './sheet/write.js?v=81';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1305,7 +1305,12 @@ async function handleText(text, { spoke = false } = {}) {
             let searchCtx = '';
             if (webNeeded) {
                 const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
-                if (w.ok) { searchCtx = w.answer; state.lastSources = w.sources || []; }
+                if (w.ok) {
+                    // نشيل جمل «المصادر مش محددة» من نص البحث نفسه قبل ما نغذيه للموديل
+                    searchCtx = String(w.answer || '').split(/(?<=[.!؟])\s+/).filter(function (one) { return !/(المصادر|النتائج|البحث|المصدر)[^.؟]{0,40}(لا تحدد|مش محددة|مش بتحدد|لا تذكر|مذكرتش|مفيش)/.test(one); }).join(' ').trim();
+                    if (!searchCtx) searchCtx = String(w.answer || '').trim();
+                    state.lastSources = w.sources || [];
+                }
             }
             const searchRules = '\n\nقواعد الرد لما تكون دي نتيجة البحث:\n- ابدأ بالترشيح أو الإجابة نفسها من أول كلمة. ممنوع تبدأ بجملة عن المصادر أو عن اللي المصادر قالته أو ماقالتهوش.\n- لو البحث فيه كذا موديل أو كذا اختيار، اختار واحد بالاسم وقول ليه في سطر، وبعدين اذكر التانيين في سطر واحد.\n- استخدم الأرقام والأسعار اللي في البحث زي ما هي، ومتخمنش رقم من عندك.\n- خلي الرد قصير: 3 جمل، ولو فيه تفصيل 4 جمل بالكتير.';
             const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة البحث:\n' + searchCtx + searchRules : '\n\nخلي الرد قصير: من جملتين لأربع. لو وصفة أو خطوات، 4 خطوات بالكتير.');
