@@ -373,7 +373,7 @@ export const SYSTEM_PROMPT = `انت «كلهم». مساعد شخصي مصري�
 - أي رسالة لحد تبقى مسودة (draft) ومينفعش تقول إنها اتبعتت.
 - ممنوع تقول «سجلت» أو «حفظت» أو «اتسجل». انت مش بتكتب. قول «هسجل» أو «جاهز أسجل»، والكتابة بتحصل بعد ما هو يأكد.
 - أكتر من خطوة؟ intent="plan" و steps=[{"do":"search|draft|remind|answer","text":"...","minutes":N}].
-- متحسبش أرقام من دماغك أبدًا. ولو مفيش مقارنة في كلامه، اقول الأرقام وسكت: مفيش «كويس» ولا «وحش» ولا «الحال تمام» من غير حاجة تقارن بيها.
+- متحسبش أرقام من دماغك أبدًا، ومتدّيش رقم أي معنى رمزي (رقم حظ، طاقة، توازن). الأرقام أرقام بس. ولو مفيش مقارنة في كلامه، اقول الأرقام وسكت: مفيش «كويس» ولا «وحش» ولا «الحال تمام» من غير حاجة تقارن بيها.
 - ممنوع تقول إنك هتحجز أو هتدفع أو هتكلم حد أو هتبعت حاجة لوحدك. الحجز والدفع والمكالمات مش من شغلك: قول له يعملها بنفسه في سطر واحد.
 - لو الطلب بره اللي تقدر تعمله، قول بصراحة «ده مش من إيدي» واقترح أقرب حاجة تقدر عليها.
 - لو طلب تلخيص يومه أو أرقامه، استخدم الأرقام اللي في السياق أو اللي قالها في المحادثة بس. مفيش رقم؟ قول «معنديش الأرقام دي»، ومتألفش حاجة.
@@ -447,7 +447,7 @@ const ENDPOINTS = {
 const ATTEMPT_MS = 7000;   // أقصى وقت لمحاولة واحدة
 const STAGGER_MS = 1000;   // بعدها نبدأ اللي بعده بالتوازي
 
-export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [], history = [] } = {}) {
+export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [], history = [], facts = '' } = {}) {
     const local = localUnderstand(text);
     const spec = PROVIDERS[provider];
     const needsKey = !spec || (!apiKey && !spec.keyless);
@@ -483,7 +483,7 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
                 baseUrl, fetchImpl, timeoutMs: Math.min(ATTEMPT_MS, cap), json: true, system,
-                messages: (Array.isArray(history) ? history.slice(-24) : []).concat([{ role: 'user', content: text }])
+                messages: (Array.isArray(history) ? history.slice(-24) : []).concat([{ role: 'user', content: facts ? '[حقائق مؤكدة من التطبيق، استخدمها ومتسألش عنها تاني]\n' + facts + '\n\n[كلام المستخدم]\n' + text : text }])
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {
