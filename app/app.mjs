@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=47';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=47';
-import { readSpreadsheet } from './sheet/index.js?v=47';
-import { buildXlsx } from './sheet/write.js?v=47';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=48';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=48';
+import { readSpreadsheet } from './sheet/index.js?v=48';
+import { buildXlsx } from './sheet/write.js?v=48';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1216,7 +1216,7 @@ function rememberTurn(userText, replyText) {
     if (!userText || !clean) return;
     state.history.push({ role: 'user', content: String(userText).slice(0, 500) });
     state.history.push({ role: 'assistant', content: clean });
-    if (state.history.length > 16) state.history = state.history.slice(-16);
+    if (state.history.length > 28) state.history = state.history.slice(-28);
     store.set('history', state.history);
 }
 
