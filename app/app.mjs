@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=72';
-import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=72';
-import { readSpreadsheet } from './sheet/index.js?v=72';
-import { buildXlsx } from './sheet/write.js?v=72';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=73';
+import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=73';
+import { readSpreadsheet } from './sheet/index.js?v=73';
+import { buildXlsx } from './sheet/write.js?v=73';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1412,6 +1412,12 @@ async function handleText(text, { spoke = false } = {}) {
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
             outText = tidyNumbers(noRecordAsOrder(outText));
+            // ممنوع يتهرب من سؤال عام: لو رد بجملة «بره مجالي» نسأله تاني بصراحة
+            if (/(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|ده خارج تخصصي|مش تخصصي|احب اساعدك في ايه من شغلك|أحب أساعدك في إيه من شغلك)/.test(bare(outText)) && !/(شغل|أرقام|ارقام|عنبر|دواجن|فراخ)/.test(bare(text))) {
+                const again = await understand({ ...askOpts, text: text + '\n(جاوب على السؤال ده نفسه، بأسلوبك، ومتقولش إنه بره مجالك.)' });
+                const t2 = again && (again.reply || (again.values && again.values.text));
+                if (t2 && !/(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي)/.test(bare(String(t2)))) outText = String(t2);
+            }
             const blocked = factGuard(text, outText);
             if (blocked) {
                 // نشيل الجملة اللي فيها الحاجة الغلط ونسيب الباقي، عشان يفضل يرد على اللي قاله
