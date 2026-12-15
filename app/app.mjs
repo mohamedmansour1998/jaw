@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=7';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=7';
-import { readSpreadsheet } from './sheet/index.js?v=7';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=8';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=8';
+import { readSpreadsheet } from './sheet/index.js?v=8';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -900,6 +900,13 @@ async function handleText(text, { spoke = false } = {}) {
             bubble(cycleText());
         } else {
             const intro = res.source === 'local' && state.profile.name && /(?:اسمي|انا اسمي|أنا اسمي|بشتغل|شغلي)/.test(text);
+            // لو المستخدم طلب كتابة رسالة والموديل رد بنص الرسالة، نعرضها مسودة تستنى موافقته
+            const askedToWrite = /(\u0627\u0643\u062a\u0628|\u0628\u0639\u062a|\u0642\u0648\u0644|\u0631\u062f)\s*.{0,12}(\u0631\u0633\u0627\u0644\u0629|\u0645\u064a\u0633\u062f\u062c|\u0648\u0627\u062a\u0633)/.test(text);
+            const quoted = /[\"\u201c\u00ab]([^\"\u201d\u00bb]{6,400})[\"\u201d\u00bb]/.exec(res.reply || '');
+            if (res.intent === 'chat' && askedToWrite && quoted) {
+                res.intent = 'draft';
+                res.values = { to: '', text: quoted[1].trim() };
+            }
             let text = res.reply || 'مش فاهم الطلب.';
             if (!intro && res.source === 'local') {
                 const why = res.reason || '';
