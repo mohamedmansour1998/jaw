@@ -116,6 +116,67 @@ function sourcesBlock(sources) {
     $('#log').appendChild(d);
 }
 
+// ---------- اتصال بحساب Kado بضغطة: OAuth PKCE، من غير أي مفتاح يتنسخ ----------
+const KADO_CLIENT_ID = 'app_EPlVzbLEn8XctY3c4AtGkQ';
+const KADO_REDIRECT = 'https://mohamedmansour1998.github.io/jaw/app/';
+function b64url(bytes) {
+    let s = '';
+    for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function startKadoConnect() {
+    const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const state = b64url(crypto.getRandomValues(new Uint8Array(16)));
+    sessionStorage.setItem('kolahm.pkce', JSON.stringify({ verifier, state }));
+    const u = new URL('https://kado.so/oauth/authorize');
+    u.searchParams.set('response_type', 'code');
+    u.searchParams.set('client_id', KADO_CLIENT_ID);
+    u.searchParams.set('redirect_uri', KADO_REDIRECT);
+    u.searchParams.set('code_challenge', b64url(digest));
+    u.searchParams.set('code_challenge_method', 'S256');
+    u.searchParams.set('scope', 'llm:inference');
+    u.searchParams.set('state', state);
+    location.href = u.toString();
+}
+// الرجوع من Kado: بنبدّل الكود بتوكن، والتوكن بيتخزن على الجهاز
+async function finishKadoConnect() {
+    const q = new URLSearchParams(location.search);
+    const code = q.get('code');
+    const state = q.get('state');
+    if (!code) return false;
+    const saved = JSON.parse(sessionStorage.getItem('kolahm.pkce') || '{}');
+    sessionStorage.removeItem('kolahm.pkce');
+    history.replaceState(null, '', location.pathname);
+    if (!state || state !== saved.state) {
+        status('الرجوع من الحساب مش مظبوط. جرّب الاتصال تاني.', true);
+        return true;
+    }
+    try {
+        const res = await fetch('https://api.kado.so/oauth/token', {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+                grant_type: 'authorization_code',
+                client_id: KADO_CLIENT_ID,
+                code,
+                redirect_uri: KADO_REDIRECT,
+                code_verifier: saved.verifier
+            })
+        });
+        const j = await res.json();
+        if (!j.access_token) throw new Error(j.error_description || j.error || 'مفيش توكن');
+        state.settings = { ...state.settings, provider: 'kado', model: PROVIDERS.kado.defaultModel, key: j.access_token };
+        store.set('settings', state.settings);
+        paintSettings();
+        status('اتوصل بالحساب. جاهز.');
+        speak('اتوصلت بحسابك. جاهز.');
+    } catch (e) {
+        status('الاتصال مش راضي يخلص: ' + (e.message || e), true);
+    }
+    return true;
+}
+
 // ---------- شخصية المساعد: اسم وصورة، محفوظة على الجهاز ----------
 function paintPersona() {
     const { name, avatar } = state.persona;
@@ -515,6 +576,7 @@ $('#botNameInput').oninput = (e) => {
 $('#share').onclick = shareLast;
 $('#whoBtn').onclick = () => { paintSettings(); $('#settings').hidden = false; };
 $('#close').onclick = () => { $('#settings').hidden = true; };
+$('#connect').onclick = () => { startKadoConnect(); };
 $('#save').onclick = () => {
     state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim(), baseUrl: $('#baseUrl').value.trim() };
     store.set('settings', state.settings);
@@ -559,4 +621,5 @@ if (!state.persona.avatar) {
 paintSettings();
 paintPersona();
 paintVoice();
-window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone };
+finishKadoConnect();
+window.__jaw = { handleText, state, cycleText, paintPersona, shrinkImage, lookAtPhoto, speak, shareLast, rememberDone, startKadoConnect, finishKadoConnect };
