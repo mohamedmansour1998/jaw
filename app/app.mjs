@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=78';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=78';
-import { readSpreadsheet } from './sheet/index.js?v=78';
-import { buildXlsx } from './sheet/write.js?v=78';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=79';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=79';
+import { readSpreadsheet } from './sheet/index.js?v=79';
+import { buildXlsx } from './sheet/write.js?v=79';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1313,7 +1313,10 @@ async function handleText(text, { spoke = false } = {}) {
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
             if (outText && /(المصادر لا تحدد|المصادر لا تذكر|المصادر مش محددة|لا تحدد إصدار|المصادر مذكرتش)/.test(outText)) {
                 const pick = await chatReply({ text: text + '\n\nدي نتيجة البحث:\n' + outText + '\n(اختار إجابة واحدة محددة من دول، قول اسمها صريح وبرّرها في جملتين. ممنوع تقول إن المصادر مش محددة أو إن مفيش ترشيح.)', history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000 }).catch(function () { return ''; });
-                if (pick && !/(المصادر لا تحدد|المصادر مش محددة)/.test(pick)) outText = pick;
+                if (pick) {
+                    const cleaned = String(pick).split(/(?<=[.!؟])\s+/).filter(function (one) { return !/(المصادر لا تحدد|المصادر لا تذكر|المصادر مش محددة|لا تحدد إصدار|مفيش ترشيح)/.test(one); }).join(' ').trim();
+                    if (cleaned) outText = cleaned;
+                }
             }
             if (outText && deflectRe.test(bare(outText))) {
                 const again = await chatReply({ text: text + '\n(جاوب على السؤال ده نفسه بمعلومة حقيقية، من غير أي تهرب.)', history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 18000 }).catch(function () { return ''; });
