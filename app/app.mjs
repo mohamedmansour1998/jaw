@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=79';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=79';
-import { readSpreadsheet } from './sheet/index.js?v=79';
-import { buildXlsx } from './sheet/write.js?v=79';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=80';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=80';
+import { readSpreadsheet } from './sheet/index.js?v=80';
+import { buildXlsx } from './sheet/write.js?v=80';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1221,9 +1221,9 @@ async function handleText(text, { spoke = false } = {}) {
     state.pendingDraft = '';
     state.busy = true;
     bubble(text, 'card me');
-    // مفيش فقاعة انتظار: الرد بينزل لوحده أول ما يوصل
-    const thinking = { textContent: '' };
-    const stopThinking = () => {};
+    // فقاعة نقط تلاتة بس، من غير كلام ومن غير عداد
+    const thinking = bubble('•••', 'card think');
+    const stopThinking = () => { try { thinking.remove(); } catch (e) {} };
     try {
         const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,40})/.exec(text);
         if (named) {
@@ -1307,7 +1307,8 @@ async function handleText(text, { spoke = false } = {}) {
                 const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
                 if (w.ok) { searchCtx = w.answer; state.lastSources = w.sources || []; }
             }
-            const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة بحث حديثة (استخدم أرقامها واسم المكان اللي فيها، ومتقولش إنك مش لاقي):\n' + searchCtx : '');
+            const searchRules = '\n\nقواعد الرد لما تكون دي نتيجة البحث:\n- ابدأ بالترشيح أو الإجابة نفسها من أول كلمة. ممنوع تبدأ بجملة عن المصادر أو عن اللي المصادر قالته أو ماقالتهوش.\n- لو البحث فيه كذا موديل أو كذا اختيار، اختار واحد بالاسم وقول ليه في سطر، وبعدين اذكر التانيين في سطر واحد.\n- استخدم الأرقام والأسعار اللي في البحث زي ما هي، ومتخمنش رقم من عندك.\n- خلي الرد قصير: 3 جمل، ولو فيه تفصيل 4 جمل بالكتير.';
+            const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة البحث:\n' + searchCtx + searchRules : '\n\nخلي الرد قصير: من جملتين لأربع. لو وصفة أو خطوات، 4 خطوات بالكتير.');
             try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
             if (!outText && searchCtx) outText = searchCtx;
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
@@ -1357,7 +1358,6 @@ async function handleText(text, { spoke = false } = {}) {
             res = await understand(askOpts);
             // محاولة تانية قبل ما يقول «مش قادر» — البطء مرة واحدة مش عطل
             if (failed(res)) {
-                thinking.textContent = 'بفكر… (بجرّب تاني)';
                 const again = await understand(askOpts);
                 if (!failed(again)) res = again;
             }
