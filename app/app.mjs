@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=32';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=32';
-import { readSpreadsheet } from './sheet/index.js?v=32';
-import { buildXlsx } from './sheet/write.js?v=32';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=33';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=33';
+import { readSpreadsheet } from './sheet/index.js?v=33';
+import { buildXlsx } from './sheet/write.js?v=33';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -738,13 +738,14 @@ function failureLine(diag) {
 }
 // سجل مضغوط يتنسخ بضغطة، من غير أي تفاصيل داخلية
 function diagText(diag) {
-    const lines = ['كلهم v' + BUILD + ' — ' + new Date().toLocaleString('ar-EG')];
+    const lines = ['كلهم v' + BUILD];
     (diag || []).forEach((d, i) => {
+        const host = (d.url || '').replace(/^https?:\/\//, '').split('/')[0];
         const why = d.status ? 'HTTP ' + d.status
-            : d.kind === 'timeout' ? 'مفيش رد في 6 ثانية'
+            : d.kind === 'timeout' ? 'مفيش رد في 7 ثانية'
             : d.kind === 'network' ? 'فشل الاتصال'
-            : (d.err || d.kind || 'فشل');
-        lines.push(`${i + 1}) ${d.prov} — ${d.url || ''} — ${why} — ${d.ms}ms`);
+            : (d.err || 'فشل');
+        lines.push(`${i + 1}) ${host} ${why} ${d.ms}ms`);
     });
     return lines.join('\n');
 }

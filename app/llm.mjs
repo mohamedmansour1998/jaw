@@ -65,10 +65,13 @@ export const PROVIDERS = {
         keyless: true,
         notes: '\u0628\u062f\u0648\u0646 \u062a\u0633\u062c\u064a\u0644\u060c \u0628\u0633 \u0637\u0644\u0628 \u0648\u0627\u062d\u062f \u0643\u0644 45 \u062b\u0627\u0646\u064a\u0629 \u0648\u0645\u0627\u064a\u0629 \u0637\u0644\u0628 \u0641\u064a \u0627\u0644\u064a\u0648\u0645 \u0644\u0643\u0644 \u0634\u0628\u0643\u0629.',
         build: ({ system, messages }) => {
-            // Pollinations بقى بيعتمد على اسم الموديل، و«openai» هو الاسم الشغال
-            const req = openaiStyle('https://text.pollinations.ai/openai')({ apiKey: 'none', model: 'openai', system, messages });
-            delete req.body.response_format;
-            return req;
+            // Pollinations بيرفض أي باراميتر زيادة (max_tokens بيقلب الاسم لـ alias مش موجود)،
+            // فبنبعت الموديل والرسايل بس
+            return {
+                url: 'https://text.pollinations.ai/openai',
+                headers: { 'content-type': 'application/json' },
+                body: { model: 'openai', messages: (system ? [{ role: 'system', content: system }] : []).concat(messages) }
+            };
         }
     },
     kado: {
@@ -401,7 +404,7 @@ const ENDPOINTS = {
     openaiCompatible: 'قاعدة المستخدم'
 };
 const ATTEMPT_MS = 7000;   // أقصى وقت لمحاولة واحدة
-const STAGGER_MS = 1200;   // بعدها نبدأ اللي بعده بالتوازي
+const STAGGER_MS = 1000;   // بعدها نبدأ اللي بعده بالتوازي
 
 export async function understand({ text, apiKey, provider = 'keyless', model, baseUrl, fetchImpl, timeoutMs, context = '', memories = [] } = {}) {
     const local = localUnderstand(text);
@@ -475,7 +478,7 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
         };
         launch();
         // سقف كلي: عمرها ما تعدي ضعف المحاولة + هامش
-        timers.push(setTimeout(() => finishLocal(), Math.min(ATTEMPT_MS, cap) * 2 + 1500));
+        timers.push(setTimeout(() => finishLocal(), Math.min(ATTEMPT_MS, cap) + STAGGER_MS + 1200));
     });
 }
 
