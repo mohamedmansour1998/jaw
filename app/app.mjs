@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=85';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=85';
-import { readSpreadsheet } from './sheet/index.js?v=85';
-import { buildXlsx } from './sheet/write.js?v=85';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=86';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=86';
+import { readSpreadsheet } from './sheet/index.js?v=86';
+import { buildXlsx } from './sheet/write.js?v=86';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -214,6 +214,26 @@ async function fetchImageBlob(url) {
     const ra = parseInt(res.headers.get('retry-after') || '0', 10);
     return { ok: false, why: 'http' + res.status, retryAfter: isNaN(ra) ? 0 : ra };
 }
+// الصورة من سيرفر كلهم نفسه (Workers AI): من غير مفتاح ولا حد 45 ثانية
+const IMAGE_WORKER = 'https://kolahm.mohamed18mansour1998.workers.dev/image';
+async function fetchWorkerImage(prompt) {
+    const url = (state.settings.baseUrl || '').replace(/\/+$/, '') || IMAGE_WORKER.replace('/image', '');
+    let res;
+    try {
+        res = await fetch(url.replace(/\/+$/, '') + '/image', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ prompt: String(prompt || '').slice(0, 400), steps: 4 })
+        });
+    } catch (e) { return { ok: false, why: 'net' }; }
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.indexOf('image/') === 0) {
+        try { const blob = await res.blob(); if (blob && blob.size > 2000) return { ok: true, blob: blob }; } catch (e) {}
+        return { ok: false, why: 'blob' };
+    }
+    return { ok: false, why: 'http' + res.status };
+}
 async function imageAnswer(text) {
     const thinking = bubble('•••', 'card think');
     const stop = function () { try { thinking.remove(); } catch (e) {} };
@@ -227,16 +247,20 @@ async function imageAnswer(text) {
     } catch (e) { en = ''; }
     en = String(en || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
     if (!en) en = text;
-    const base = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
-    // الخدمة المجانية بترفض بسرعة محددة، فبنسأل عن الصورة الأول وبنستنى لو قالت استنى
-    const gap = 20000 - (Date.now() - lastImageAt);
-    if (gap > 0 && gap < 20000) await new Promise(function (r) { setTimeout(r, gap); });
-    lastImageAt = Date.now();
-    let got = await fetchImageBlob(base);
-    if (!got.ok && got.retryAfter && got.retryAfter <= 60) {
-        await new Promise(function (r) { setTimeout(r, (got.retryAfter + 1) * 1000); });
+    // الأول سيرفر كلهم (Workers AI): صور ورا بعض من غير استنى
+    let got = await fetchWorkerImage(en.slice(0, 300));
+    if (!got.ok) {
+        // الاحتياطي: بوليناشنز، بفاصل 20 ثانية عشان ما يرفضش
+        const base = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
+        const gap = 20000 - (Date.now() - lastImageAt);
+        if (gap > 0 && gap < 20000) await new Promise(function (r) { setTimeout(r, gap); });
         lastImageAt = Date.now();
         got = await fetchImageBlob(base);
+        if (!got.ok && got.retryAfter && got.retryAfter <= 60) {
+            await new Promise(function (r) { setTimeout(r, (got.retryAfter + 1) * 1000); });
+            lastImageAt = Date.now();
+            got = await fetchImageBlob(base);
+        }
     }
     stop();
     if (!got.ok) {
