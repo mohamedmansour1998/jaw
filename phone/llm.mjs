@@ -1,0 +1,225 @@
+// طبقة الذكاء: مزوّد قابل للتبديل، ومحلي كاحتياطي. لو مفيش مفتاح أو الشبكة وقعت، التطبيق بيكمّل بالمحلي.
+// المفاتيح بتتخزن على الجهاز بس (localStorage)، ومبتتبعتش لأي حد غير المزوّد نفسه.
+
+export const PROVIDERS = {
+    gemini: {
+        label: 'Gemini (Google AI Studio)',
+        defaultModel: 'gemini-2.5-flash-lite',
+        keyUrl: 'https://aistudio.google.com/apikey',
+        needsCard: false,
+        notes: 'طبقة مجانية بدون كارت. في المجاني جوجل بتستخدم المحتوى لتحسين منتجاتها.',
+        build({ apiKey, model, system, messages, grounded, json }) {
+            const body = {
+                systemInstruction: { parts: [{ text: system }] },
+                contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+                generationConfig: { temperature: 0.2, maxOutputTokens: 800 }
+            };
+            if (json) body.generationConfig.responseMimeType = 'application/json';
+            if (grounded) body.tools = [{ google_search: {} }];
+            return {
+                url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+                headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+                body,
+                parse: (j) => {
+                    const cand = j.candidates?.[0] || {};
+                    const chunks = cand.groundingMetadata?.groundingChunks || [];
+                    const sources = chunks
+                        .map((c) => (c.web ? { title: c.web.title || '', uri: c.web.uri || '' } : null))
+                        .filter((s) => s && s.uri);
+                    return {
+                        text: (cand.content?.parts || []).map((p) => p.text || '').join(''),
+                        sources,
+                        usage: { input: j.usageMetadata?.promptTokenCount || 0, output: j.usageMetadata?.candidatesTokenCount || 0 }
+                    };
+                }
+            };
+        }
+    },
+    groq: {
+        label: 'Groq',
+        defaultModel: 'openai/gpt-oss-120b',
+        keyUrl: 'https://console.groq.com/keys',
+        needsCard: false,
+        notes: 'مجاني: 10 طلبات في الدقيقة و100 في اليوم و200 ألف توكن في اليوم (ديسمبر 2026).',
+        build: openaiStyle('https://api.groq.com/openai/v1/chat/completions')
+    },
+    openrouter: {
+        label: 'OpenRouter',
+        defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
+        keyUrl: 'https://openrouter.ai/keys',
+        needsCard: false,
+        notes: 'موديلات مجانية: 20 طلب في الدقيقة و50 في اليوم (1000 في اليوم لو شحنت 10 دولار مرة واحدة).',
+        build: openaiStyle('https://openrouter.ai/api/v1/chat/completions')
+    },
+    openaiCompatible: {
+        label: 'أي خدمة متوافقة مع OpenAI',
+        defaultModel: '',
+        keyUrl: '',
+        needsCard: null,
+        notes: 'اكتب عنوان الخدمة والموديل بنفسك.',
+        build: openaiStyle(null)
+    }
+};
+
+function openaiStyle(fixedUrl) {
+    return ({ apiKey, model, system, messages, baseUrl }) => ({
+        url: fixedUrl || `${String(baseUrl || '').replace(/\/$/, '')}/chat/completions`,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
+        body: {
+            model,
+            temperature: 0.2,
+            max_tokens: 800,
+            response_format: { type: 'json_object' },
+            messages: [{ role: 'system', content: system }, ...messages]
+        },
+        parse: (j) => ({ text: j.choices?.[0]?.message?.content || '', usage: { input: j.usage?.prompt_tokens || 0, output: j.usage?.completion_tokens || 0 } })
+    });
+}
+
+export class LlmError extends Error {
+    constructor(kind, message, status) {
+        super(message);
+        this.kind = kind;
+        this.status = status;
+    }
+}
+
+// طلب واحد. أي فشل بيرجع LlmError بنوع مفهوم، واللي بينده بيقرر يعمل إيه.
+export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 30000, grounded = false, json = false } = {}) {
+    const spec = PROVIDERS[provider];
+    if (!spec) throw new LlmError('config', 'مزوّد مش معروف: ' + provider);
+    if (!apiKey) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
+    const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json });
+    if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة (base URL).');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    let res;
+    try {
+        res = await fetchImpl(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+        throw new LlmError('network', 'الشبكة مش راضية ترد: ' + (e && e.message ? e.message : e));
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+    if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        if (res.status === 401 || res.status === 403) throw new LlmError('bad-key', 'المفتاح مرفوض (' + res.status + ').', res.status);
+        if (res.status === 429) throw new LlmError('rate', 'الحد المجاني خلص دلوقتي (429). جرّب بعد شوية.', res.status);
+        throw new LlmError('http', 'الخدمة ردت بـ' + res.status + (body ? ': ' + body.slice(0, 200) : ''), res.status);
+    }
+    const payload = await res.json().catch(() => null);
+    if (!payload) throw new LlmError('parse', 'الرد مش JSON.');
+    const out = req.parse(payload);
+    if (!out.text) throw new LlmError('parse', 'الرد فاضي.');
+    return out;
+}
+
+// بيرجّع JSON من نص الموديل، ولو فيه كلام حواليه بيشيله
+export function extractJson(text) {
+    if (!text) return null;
+    const t = String(text).trim();
+    try { return JSON.parse(t); } catch {}
+    const start = t.indexOf('{');
+    const end = t.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+        try { return JSON.parse(t.slice(start, end + 1)); } catch {}
+    }
+    return null;
+}
+
+// الشكل اللي بنطلبه من الموديل، والتحقق منه. أي حاجة برّه الشكل = احتياطي محلي.
+export function validateIntent(obj) {
+    if (!obj || typeof obj !== 'object') return null;
+    const kind = String(obj.intent || obj.kind || '').trim();
+    const allowed = ['log', 'ask_cycle', 'whatsapp_draft', 'help', 'chat', 'unknown'];
+    if (!allowed.includes(kind)) return null;
+    const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {} };
+    if (kind === 'log') {
+        const v = obj.values || {};
+        const house = v.house === undefined || v.house === null ? null : String(v.house).trim();
+        const field = v.field ? String(v.field).trim() : null;
+        const amount = v.amount === undefined || v.amount === null || v.amount === '' ? null : Number(v.amount);
+        if (amount !== null && !Number.isFinite(amount)) return null;
+        if (!field || amount === null) return null;
+        if (!['dead', 'feed', 'weight', 'med'].includes(field)) return null;
+        out.values = { house, field, amount, date: v.date ? String(v.date) : null };
+    }
+    return out;
+}
+
+const FIELD_WORDS = [
+    ['dead', /(نافق|نفوق|مات|وفيات|dead|mortality)/i],
+    ['feed', /(علف|علف|feed)/i],
+    ['weight', /(وزن|وزنة|weight)/i],
+    ['med', /(دوا|دواء|تحصين|فيتامين|لقاح|med|vaccin)/i]
+];
+
+// الاحتياطي المحلي: نفس منطق منصور، من غير أي شبكة. بيفهم التسجيل والصور والسؤال.
+export function localUnderstand(text) {
+    // نوحّد الأرقام العربية لإنجليزية الأول، عشان «عنبر ٢» تتقري زي «عنبر 2»
+    const t = String(text || '')
+        .replace(/[\u064b-\u0652]/g, '')
+        .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+        .trim();
+    if (!t) return { intent: 'unknown', reply: 'مسمعتش حاجة. جرّب تاني.', values: {} };
+    if (/(الدوره|الدورة|صورة|الوضع|cycle)/.test(t)) return { intent: 'ask_cycle', reply: '', values: {} };
+    if (/(مساعده|مساعدة|بتعمل ايه|help|تقدر تعمل)/i.test(t)) return { intent: 'help', reply: 'أسجّل النافق والعلف والوزن، وأقولك صورة الدورة. قول مثلًا: عنبر 1 نافق 7.', values: {} };
+    const house = /(?:عنبر|قطيع|بيت|house)\s*([0-9\u0660-\u0669]+)/.exec(t);
+    let field = null;
+    for (const [k, re] of FIELD_WORDS) if (re.test(t)) { field = k; break; }
+    const amounts = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter((n) => !house || String(n) !== house[1]);
+    if (field && amounts.length === 1) {
+        const houseId = house ? house[1] : null;
+        return {
+            intent: 'log',
+            reply: `هسجل ${field === 'dead' ? 'نافق' : field === 'feed' ? 'علف' : field === 'weight' ? 'وزن' : 'دواء'} ${amounts[0]}${houseId ? ' في عنبر ' + houseId : ''}. تمام؟`,
+            values: { house: houseId, field, amount: amounts[0], date: null }
+        };
+    }
+    if (field && amounts.length > 1) return { intent: 'unknown', reply: 'فيها أكتر من رقم. قول التسجيل لوحده: «عنبر 1 نافق 7».', values: {} };
+    return { intent: 'unknown', reply: 'مش متأكد إيه المطلوب. قول مثلًا: «عنبر 1 نافق 7» أو «صورة الدورة».', values: {} };
+}
+
+export const SYSTEM_PROMPT = `انت «جو»، مساعد مزارع دواجن مصري. بتتكلم مصري بسيط ومحترم، بجُمل قصيرة.
+مهمتك تفهم طلب المزارع وترجّعه JSON بس، بالشكل ده:
+{"intent":"log|ask_cycle|whatsapp_draft|help|chat|unknown","values":{"house":"1","field":"dead|feed|weight|med","amount":7,"date":null},"reply":"رد قصير بالمصري"}
+قواعد صارمة:
+- متخترعش أي رقم. لو الرقم مش موجود في كلامه، خليه null وسيب intent=unknown.
+- لو الرقم أو العنبر مش واضح، اسأل في reply وسيب intent=unknown.
+- أي رسالة لحد تبقى مسودة بس، ومينفعش تقول إنها اتبعتت.
+- متحسبش أرقام من دماغك. لو محتاج أرقام، اطلبها من التطبيق.
+- الرد بالمصري، من غير فصحى متكلّفة.`;
+
+// سؤال محتاج معلومات حديثة: بنسأل بالمصري، وبنرجّع المصادر مع الإجابة.
+// المصادر بتيجي من بحث جوجل جوه المزوّد، ومبنعرضش أي معلومة من غير مصدر لو السؤال factual.
+export async function askWithSources({ question, apiKey, provider = 'gemini', model, baseUrl, fetchImpl, timeoutMs, context = '' } = {}) {
+    if (!apiKey) throw new LlmError('no-key', 'السؤال ده محتاج إنترنت ومفتاح. مفيش مفتاح محفوظ، فمش هجاوب من دماغي.');
+    const system = `انت «جو»، مساعد مصري. جاوب بالمصري بجُمل قصيرة.
+- استخدم البحث عشان تجيب المعلومة الحديثة، ومتقولش رقم أو سعر أو تاريخ من غير ما تلاقيه في نتيجة بحث.
+- لو مالقيتش، قول «مالقيتش معلومة محدثة» وما تخترعش.
+- متحسبش ولا تقارن أرقام من دماغك.`;
+    const out = await complete({
+        provider, apiKey, model: model || 'gemini-2.5-flash-lite', baseUrl, fetchImpl, timeoutMs, grounded: true,
+        system: system + (context ? '\n\nسياق من ملفاته:\n' + context : ''),
+        messages: [{ role: 'user', content: question }]
+    });
+    return { text: out.text.trim(), sources: out.sources || [], usage: out.usage };
+}
+
+// الواجهة الوحيدة اللي التطبيق بيستخدمها: بتحاول الموديل، وأي فشل بيرجع للمحلي.
+export async function understand({ text, apiKey, provider = 'gemini', model, baseUrl, fetchImpl, timeoutMs, context = '' } = {}) {
+    const local = localUnderstand(text);
+    if (!apiKey) return { ...local, source: 'local', reason: 'no-key' };
+    try {
+        const out = await complete({
+            provider, apiKey, model, baseUrl, fetchImpl, timeoutMs, json: true,
+            system: SYSTEM_PROMPT + (context ? '\n\nسياق من ملفاته:\n' + context : ''),
+            messages: [{ role: 'user', content: text }]
+        });
+        const parsed = validateIntent(extractJson(out.text));
+        if (!parsed) return { ...local, source: 'local', reason: 'bad-json', raw: out.text.slice(0, 300) };
+        return { ...parsed, source: 'model', usage: out.usage };
+    } catch (e) {
+        return { ...local, source: 'local', reason: e.kind || 'error', error: e.message };
+    }
+}
