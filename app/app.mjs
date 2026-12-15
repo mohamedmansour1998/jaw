@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=82';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=82';
-import { readSpreadsheet } from './sheet/index.js?v=82';
-import { buildXlsx } from './sheet/write.js?v=82';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=83';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=83';
+import { readSpreadsheet } from './sheet/index.js?v=83';
+import { buildXlsx } from './sheet/write.js?v=83';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -202,6 +202,7 @@ function imageCard(url) {
     $('#log').scrollTop = $('#log').scrollHeight;
     return { card: d, img: im };
 }
+let lastImageAt = 0;
 async function imageAnswer(text) {
     const thinking = bubble('•••', 'card think');
     const stop = function () { try { thinking.remove(); } catch (e) {} };
@@ -215,6 +216,10 @@ async function imageAnswer(text) {
     } catch (e) { en = ''; }
     en = String(en || '').replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ').trim();
     if (!en) en = text;
+    // الخدمة المجانية بتدي صورة كل 45 ثانية بس، وإلا بترجّع صورة إعلان بدل الصورة
+    const gap = 45000 - (Date.now() - lastImageAt);
+    if (gap > 0 && gap < 45000) await new Promise(function (r) { setTimeout(r, gap); });
+    lastImageAt = Date.now();
     const url = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
     const made = imageCard(url);
     const ok = await new Promise(function (resolve) {
