@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=60';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=60';
-import { readSpreadsheet } from './sheet/index.js?v=60';
-import { buildXlsx } from './sheet/write.js?v=60';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=61';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=61';
+import { readSpreadsheet } from './sheet/index.js?v=61';
+import { buildXlsx } from './sheet/write.js?v=61';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1116,8 +1116,15 @@ function factGuard(userText, reply) {
     if (said.some((n) => !allowed.has(n))) {
         return 'مش هقول رقم مش من كلامك. قولّي الرقم تاني وأنا أستخدمه زي ما هو.';
     }
-    if (FARM_WORDS.test(r) && !FARM_WORDS.test(u)) {
-        return 'مش هقول حاجة عن شغلك من غير ما تقولها. قولّي الأرقام أو التفاصيل اللي عندك وأنا أرد عليها.';
+    // الرد لو بيحكي عن العنبر أو الفراخ، الكلام ده لازم يبقى من كلامه أو من اللي التطبيق سجله
+    const known = bare(u) + ' ' + bare(factsBlock());
+    const fresh = (r.match(new RegExp(FARM_WORDS.source, 'g')) || []).find((w) => known.indexOf(w) < 0);
+    if (fresh && !FARM_WORDS.test(u)) {
+        return 'مش هقول حاجة مش من كلامك. قولّي تاني وأنا أرد عليك.';
+    }
+    // الرد اللي بيرمي بلوك الحقايق زي ما هو مش كلام، ده تسريب
+    if (/(حاجات قالها عن نفسه|ارقام قالها في المحادثة|أرقام قالها في المحادثة|اللي اتسجل فعلا|اللي اتسجل فعلاً|مفيش تسجيلات في التطبيق)/.test(r)) {
+        return 'مش هقول حاجة مش من كلامك. قولّي تاني وأنا أرد عليك.';
     }
     if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|في شارع)/.test(r)) {
         return 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
