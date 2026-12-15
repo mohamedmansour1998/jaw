@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=53';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=53';
-import { readSpreadsheet } from './sheet/index.js?v=53';
-import { buildXlsx } from './sheet/write.js?v=53';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=54';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=54';
+import { readSpreadsheet } from './sheet/index.js?v=54';
+import { buildXlsx } from './sheet/write.js?v=54';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -702,6 +702,33 @@ function factsBlock() {
     if (logged.length) lines.push('اللي اتسجل فعلاً: ' + logged.map((r) => `${fieldPhrase(r.field, r.house)} = ${r.amount}`).join(' | '));
     return lines.join('\n');
 }
+// «لخصلي يوم عنبر 1»: الجواب من السجل اللي في التطبيق نفسه، من غير ما نسأل موديل
+// عشان الملخص ما يبقاش فيه حاجة الشخص ما قالهاش
+function summaryFromRecords(text) {
+    if (!/(لخص|ملخص|تلخيص|اخر يوم|آخر يوم)/.test(text)) return '';
+    const barn = /عنبر\s*(\d+)/.exec(text);
+    const barnNo = barn ? barn[1] : '';
+    const rows = (state.rows || []).map((r) => ({ when: 'اتسجل', what: `${r.amount} ${fieldPhrase(r.field, r.house)}`, house: String(r.house || '') }));
+    const heard = (state.heard || []).map((h) => ({ when: h.when, what: h.what, house: (/عنبر\s*(\d+)/.exec(String(h.what || '')) || [])[1] || '' }));
+    let all = rows.concat(heard);
+    if (barnNo) all = all.filter((x) => x.house === barnNo || String(x.what).indexOf('عنبر ' + barnNo) >= 0);
+    if (!all.length) return barnNo ? `معنديش حاجة متسجلة لعنبر ${barnNo} في التطبيق.` : 'معنديش حاجة متسجلة في التطبيق لسه.';
+    const seen = new Set();
+    const lines = [];
+    for (const x of all) {
+        const k = x.when + '|' + x.what;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        lines.push(`• ${x.when}: ${x.what}`);
+    }
+    return 'اللي في سجلي:\n' + lines.join('\n');
+}
+// مسودة الرسالة ما يبقاش فيها أرقام المزرعة: الرسالة لبني آدم، مش تقرير
+function cleanDraft(t) {
+    const marked = String(t || '').replace(/([.!؟])\s+/g, '$1|');
+    const keep = marked.split('|').filter((s) => !(/(نافق|نفوق|علف|وزن|دواء)/.test(s) && /\d/.test(s)));
+    return keep.join(' ').replace(/\s+/g, ' ').trim();
+}
 function cycleText() {
     const byField = new Map();
     for (const r of state.rows) {
@@ -1035,6 +1062,15 @@ async function handleText(text, { spoke = false } = {}) {
             state.profile = { ...state.profile, name: name || named[1].trim() };
             store.set('profile', state.profile);
         }
+        const summ = summaryFromRecords(text);
+        if (summ) {
+            stopThinking();
+            bubble(summ);
+            rememberTurn(text, summ);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         const res = await understand({
             text,
             provider: state.settings.provider,
@@ -1104,7 +1140,13 @@ async function handleText(text, { spoke = false } = {}) {
         } else if (res.intent === 'plan') {
             await runPlan(res.values.steps);
         } else if (res.intent === 'draft') {
-            const v = res.values;
+            const v = { ...res.values, text: cleanDraft(res.values && res.values.text) };
+            if (!v.text) {
+                bubble('مش واضح نص الرسالة. قولّي أكتب إيه بالظبط؟');
+                state.busy = false;
+                paintStarters();
+                return;
+            }
             const card = bubble(`مسودة رسالة${v.to ? ' لـ' + v.to : ''}:\n\n${v.text}\n\nمفيش حاجة هتطلع من التليفون غير لما تضغط «ابعت».`);
             const row = document.createElement('div');
             row.className = 'row';
