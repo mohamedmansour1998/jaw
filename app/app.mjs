@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=67';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=67';
-import { readSpreadsheet } from './sheet/index.js?v=67';
-import { buildXlsx } from './sheet/write.js?v=67';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=68';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=68';
+import { readSpreadsheet } from './sheet/index.js?v=68';
+import { buildXlsx } from './sheet/write.js?v=68';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1132,7 +1132,7 @@ function factGuard(userText, reply) {
     if (/(ضحك|نكتة|نكته|هزار|فرفش)/.test(u) && FARM_WORDS.test(r)) {
         return 'مش هعمل هزار بأرقام شغلك. تحب أقولك حاجة تانية؟';
     }
-    if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|في شارع)/.test(r)) {
+    if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|شارع|سوق|منطقة|مول|عنوان|فرع)/.test(r)) {
         return 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
     }
     return '';
@@ -1359,7 +1359,7 @@ async function handleText(text, { spoke = false } = {}) {
             const deadWord = /(نافق|نفوق|نفق|موت|مات|فاقد)/.test(bOut);
             const praise = /(كويس|تحسن|احسن|إيجابي|ايجابي|مبشر|انتاجية كويسة|انتاجيه كويسه)/.test(bOut);
             const wentDown = /(قل|اقل|انخفض|نزل|وطي)/.test(bOut);
-            if (/(نضيف|نزود|نرفع|زياده|زيادة)/.test(bOut) && /(نافق|نفوق|موت)/.test(bOut)) {
+            if (/(نضيف|نزود|نرفع|زياده|زيادة)/.test(bOut) && /(نافق|نفوق|موت)/.test(bOut) && /(خطة|خطه|خطط|نظملي|نظم لى|اعمل ايه|نعمل ايه)/.test(bare(text))) {
                 outText = 'مش هخطط لزيادة النافق. النافق بيتقلل بالتهوية والعلف والتحصين. تحب أراجع معاك أرقام اليوم؟';
             }
             const hasNumber = /\d/.test(bOut);
