@@ -41,7 +41,7 @@ export const PROVIDERS = {
         }
     },
     keyless: {
-        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (flm)',
+        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (الأساسي)',
         defaultModel: 'auto',
         keyUrl: '',
         needsCard: false,
@@ -58,7 +58,7 @@ export const PROVIDERS = {
             })
     },
     pollinations: {
-        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (Pollinations)',
+        label: '\u0645\u062c\u0627\u0646\u064a \u0628\u062f\u0648\u0646 \u0645\u0641\u062a\u0627\u062d (بديل)',
         defaultModel: 'openai',
         keyUrl: '',
         needsCard: false,
@@ -188,10 +188,10 @@ export class LlmError extends Error {
 // طلب واحد. أي فشل بيرجع LlmError بنوع مفهوم، واللي بينده بيقرر يعمل إيه.
 export async function complete({ provider = 'gemini', apiKey, model, baseUrl, system, messages, fetchImpl = globalThis.fetch, timeoutMs = 45000, grounded = false, json = false, images = null, safetyId = null } = {}) {
     const spec = PROVIDERS[provider];
-    if (!spec) throw new LlmError('config', 'مزوّد مش معروف: ' + provider);
-    if (!apiKey && !spec.keyless) throw new LlmError('no-key', 'مفيش مفتاح محفوظ لـ' + spec.label + '.');
+    if (!spec) throw new LlmError('config', 'في مشكلة في إعدادات الخدمة.');
+    if (!apiKey && !spec.keyless) throw new LlmError('no-key', 'محتاج مفتاح للخدمة دي.');
     const req = spec.build({ apiKey, model: model || spec.defaultModel, system, messages, baseUrl, grounded, json, images, safetyId });
-    if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة (base URL).');
+    if (!req.url) throw new LlmError('config', 'محتاج عنوان الخدمة.');
     const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
     let res;
@@ -200,18 +200,18 @@ export async function complete({ provider = 'gemini', apiKey, model, baseUrl, sy
     } catch (e) {
         const aborted = e && (e.name === 'AbortError' || e.code === 20);
         if (aborted) throw new LlmError('timeout', 'الخدمة مش بترد في الوقت.');
-        throw new LlmError('network', 'الشبكة مش راضية ترد: ' + (e && e.message ? e.message : e));
+        throw new LlmError('network', 'النت مش راضي يشتغل. اتأكد من الاتصال.');
     } finally {
         if (timer) clearTimeout(timer);
     }
     if (!res.ok) {
         const body = await res.text().catch(() => '');
-        if (res.status === 401 || res.status === 403) throw new LlmError('bad-key', 'المفتاح مرفوض (' + res.status + ').', res.status);
-        if (res.status === 429) throw new LlmError('rate', 'الحد المجاني خلص دلوقتي (429). جرّب بعد شوية.', res.status);
-        throw new LlmError('http', 'الخدمة ردت بـ' + res.status + (body ? ': ' + body.slice(0, 200) : ''), res.status);
+        if (res.status === 401 || res.status === 403) throw new LlmError('bad-key', 'المفتاح مش مقبول. اتأكد منه من الإعدادات.', res.status);
+        if (res.status === 429) throw new LlmError('rate', 'الحد المجاني خلص دلوقتي. جرّب بعد شوية.', res.status);
+        throw new LlmError('http', 'الخدمة مش راضية ترد دلوقتي.', res.status);
     }
     const payload = await res.json().catch(() => null);
-    if (!payload) throw new LlmError('parse', 'الرد مش JSON.');
+    if (!payload) throw new LlmError('parse', 'الخدمة ردت برد مش مفهوم.');
     const out = req.parse(payload);
     if (!out.text) throw new LlmError('parse', 'الرد فاضي.');
     return out;

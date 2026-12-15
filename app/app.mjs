@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=18';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=18';
-import { readSpreadsheet } from './sheet/index.js?v=18';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=19';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=19';
+import { readSpreadsheet } from './sheet/index.js?v=19';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -48,6 +48,16 @@ function pickVoice() {
     arVoice = ar.find((v) => /ar-EG|ar_EG/i.test(v.lang)) || ar.find((v) => /ar-SA|ar_SA/i.test(v.lang)) || ar[0] || voices[0] || null;
     return arVoice;
 }
+// اسم الصوت بيظهر بالعربي: اللهجة على الجهاز، من غير كود لغة ولا اسم إنجليزي
+const LANG_AR = { eg: 'مصري', sa: 'سعودي', ae: 'إماراتي', ma: 'مغربي', dz: 'جزائري', tn: 'تونسي', jo: 'أردني', lb: 'لبناني', iq: 'عراقي', kw: 'كويتي', qa: 'قطري', bh: 'بحريني', om: 'عماني', sy: 'سوري', ye: 'يمني', ps: 'فلسطيني', sd: 'سوداني', ly: 'ليبي' };
+function voiceLabel(v, seen, isArabic) {
+    const parts = String(v.lang || '').toLowerCase().split(/[-_]/);
+    const base = isArabic ? (LANG_AR[parts[1] || ''] || 'عربي') : 'صوت';
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    const online = v.localService === false ? ' (أونلاين)' : '';
+    return n === 1 ? `${base}${online}` : `${base} ${n}${online}`;
+}
 function paintVoicePicker() {
     const sel = $('#voicePick');
     if (!sel) return;
@@ -59,10 +69,11 @@ function paintVoicePicker() {
     auto.textContent = ar.length ? 'تلقائي (أحسن عربي على الجهاز)' : 'تلقائي';
     sel.appendChild(auto);
     const list = ar.length ? ar : voices;
+    const seen = new Map();
     for (const v of list) {
         const o = document.createElement('option');
         o.value = v.name;
-        o.textContent = `${v.name} — ${v.lang}${v.localService ? '' : ' (أونلاين)'}`;
+        o.textContent = voiceLabel(v, seen, ar.length > 0);
         sel.appendChild(o);
     }
     sel.value = state.voiceName || '';
@@ -123,7 +134,7 @@ async function shareLast() {
         speak('اتنسخ. الصقه في أي مكان.');
     } catch (e) {
         if (e && e.name === 'AbortError') return;
-        status('مقدرتش أشارك: ' + (e.message || e), true);
+        status('مقدرتش أفتح المشاركة. جرّب تاني.', true);
     }
 }
 
@@ -197,7 +208,7 @@ async function finishKadoConnect() {
     const code = q.get('code');
     const stateParam = q.get('state');
     if (!code) {
-        if (q.get('error')) { status('Kado رفض الاتصال: ' + q.get('error'), true); return true; }
+        if (q.get('error')) { status('الاتصال بالحساب ما تمّش. جرّب تاني.', true); return true; }
         return false;
     }
     let saved = {};
@@ -234,7 +245,7 @@ async function finishKadoConnect() {
         status('اتوصل بالحساب. جاهز.');
         speak('اتوصلت بحسابك. جاهز.');
     } catch (e) {
-        connectMsg('الاتصال مش راضي يخلص: ' + (e.message || e));
+        connectMsg('الاتصال مش راضي يخلص. جرّب تاني بعد شوية.');
     }
     return true;
 }
@@ -369,7 +380,7 @@ async function answerForCall(text) {
     if (res.intent === 'log') {
         const v = res.values;
         // في المكالمة بنسأل بصوت، والكتابة بتحصل بس لما يأكد
-        const card = bubble(`هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}. قول «أكد» أو اضغط الزرار.`);
+        const card = bubble(`هسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}. قول «أكد» أو اضغط الزرار.`);
         const row = document.createElement('div');
         row.className = 'row';
         const ok = document.createElement('button');
@@ -378,7 +389,7 @@ async function answerForCall(text) {
         ok.onclick = () => {
             state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
             store.set('rows', state.rows);
-            card.textContent = `اتسجل: ${fieldLabel(v.field)} ${v.amount}.`;
+            card.textContent = `اتسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}.`;
             row.remove();
         };
         row.appendChild(ok);
@@ -511,7 +522,7 @@ if (!state.settings.key) {
         rememberDone(`كلهم بص على صورة وقال: ${res.text.trim().slice(0, 160)}`);
         status('');
     } catch (e) {
-        const msg = e && e.kind === 'no-key' ? 'محتاج مفتاح.' : (e.message || 'مقدرتش أشوف الصورة.');
+        const msg = e && e.kind === 'no-key' ? 'محتاج مفتاح.' : 'مقدرتش أشوف الصورة. جرّب صورة تانية.';
         status(msg, true);
         speak('مقدرتش أشوف الصورة. ' + msg);
     }
@@ -665,13 +676,13 @@ async function ensureStt() {
 function cycleText() {
     const byField = new Map();
     for (const r of state.rows) {
-        const k = r.field + (r.house ? ' / ' + r.house : '');
+        const k = fieldPhrase(r.field, r.house);
         byField.set(k, (byField.get(k) || 0) + Number(r.amount || 0));
     }
     const parts = [];
     const p = state.profile || {};
     if (p.name || p.work) parts.push('المستخدم: ' + [p.name, p.work].filter(Boolean).join(' — '));
-    if (state.sheet) parts.push(`آخر ملف اتقرا: ${state.sheet.name} — ${state.sheet.rows} صف، الأعمدة: ${state.sheet.headers.join('، ')}`);
+    if (state.sheet) parts.push(`آخر ملف اتقرا: «${ltr(state.sheet.name)}»، ورقة «${state.sheet.sheet || ''}»، فيه ${ltr(state.sheet.rows)} صف، والأعمدة: ${state.sheet.headers.join('، ')}`);
     if (byField.size) parts.push('اللي اتسجل من التطبيق:\n' + [...byField.entries()].map(([k, v]) => `• ${k}: ${v}`).join('\n'));
     else parts.push('مفيش تسجيلات في التطبيق لسه.');
     return parts.join('\n\n');
@@ -679,7 +690,11 @@ function cycleText() {
 
 // اسم الحاجة زي ما المستخدم بيقولها، من غير ما نفترض مجال شغل
 const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
+const REASON_AR = { 'no-key': 'من غير مفتاح', rate: 'حد الاستخدام', timeout: 'الخدمة بطيئة', network: 'النت', http: 'الخدمة', 'bad-json': 'رد غير مفهوم', 'bad-key': 'المفتاح' };
 function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
+// الحاجة والعنبر في جملة عربية، من غير شرطة مائلة ولا اسم إنجليزي
+function fieldPhrase(f, house) { const l = fieldLabel(f); return house ? `${l} في عنبر ${house}` : l; }
+const ltr = (x) => '\u2066' + String(x) + '\u2069';
 
 // ---------- خطة بعدة خطوات: بتتعرض الأول، وكل خطوة بتبان، وفيه زرار وقف ----------
 async function runPlan(steps) {
@@ -774,7 +789,7 @@ async function runPlan(steps) {
                 }
             } catch (e) {
                 rows[i].textContent = 'فشلت';
-                bubble('الخطوة دي مش راضية تخلص: ' + (e.message || e));
+                bubble('الخطوة دي مش راضية تخلص. ممكن تكملها بنفسك أو تقول وقّف.');
             }
         }
         stop.disabled = true;
@@ -942,7 +957,7 @@ async function handleText(text, { spoke = false } = {}) {
         if (res.intent === 'log') {
             const v = res.values;
             const preview = buildRowPreview(v);
-            let head = `هسجل: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`;
+            let head = `هسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}.`;
             if (preview) {
                 const ltr = (x) => '\u2066' + String(x) + '\u2069';
                 head += `\n\nفي ملف «${ltr(state.sheetTable.name)}» ورقة «${state.sheetTable.sheet}»:\n` + preview.values.join('\n');
@@ -963,10 +978,10 @@ async function handleText(text, { spoke = false } = {}) {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
                 const wrote = preview ? commitSheetRow(preview.row) : false;
-                card.textContent = `اتسجل في سجل التطبيق: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`
+                card.textContent = `اتسجل في سجل التطبيق: ${fieldPhrase(v.field, v.house)} ${v.amount}.`
                     + (wrote ? `\nواتضاف صف في «${state.sheetTable.name}». اضغط «نزّل الملف بعد التسجيل».` : '')
                     + `\n\n${cycleText()}`;
-                rememberDone(`كلهم سجّل معايا: ${fieldLabel(v.field)} ${v.amount}${v.house ? ' / ' + v.house : ''}.`);
+                rememberDone(`كلهم سجّل معايا: ${fieldPhrase(v.field, v.house)} ${v.amount}.`);
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
@@ -999,7 +1014,7 @@ async function handleText(text, { spoke = false } = {}) {
                     }
                     row.remove();
                 } catch (e) {
-                    if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة: ' + (e.message || e), true);
+                    if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة. جرّب تاني.', true);
                 }
             };
             copy.onclick = async () => {
@@ -1039,7 +1054,7 @@ async function handleText(text, { spoke = false } = {}) {
             }
             state.lastFallback = outText;
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
-            if (res.source === 'local') status('الرد ده من الفهم المحلي' + (res.reason ? ' (' + res.reason + ')' : ''));
+            if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز' + (REASON_AR[res.reason] ? ' — ' + REASON_AR[res.reason] : ''));
             const ask = intro ? null : document.createElement('button');
             if (ask) {
             ask.className = 'act';
@@ -1063,7 +1078,7 @@ async function handleText(text, { spoke = false } = {}) {
                     sourcesBlock(g.sources);
                     status(g.sources.length ? '' : 'الإجابة دي من غير مصادر — خد بالك.');
                 } catch (e) {
-                    status(e.message || 'البحث مش راضي يشتغل.', true);
+                    status('البحث مش راضي يشتغل دلوقتي. جرّب تاني.', true);
                 }
                 ask.disabled = false;
             };
@@ -1072,7 +1087,7 @@ async function handleText(text, { spoke = false } = {}) {
         }
     } catch (e) {
         thinking.remove();
-        bubble('حصل خطأ: ' + (e.message || e), 'card err');
+        bubble('حصلت مشكلة. جرّب تاني.', 'card err');
     }
     state.busy = false;
 }
@@ -1110,7 +1125,7 @@ $('#mic').onclick = async () => {
             await startRec();
         }
     } catch (e) {
-        status(e.message || 'الميكروفون مش راضي يفتح.', true);
+        status('الميكروفون مش راضي يفتح. اتأكد إن التطبيق مسموح له يستخدمه.', true);
         if (state.recorder) await stopRec().catch(() => {});
     }
 };
@@ -1172,7 +1187,16 @@ function paintSettings() {
     $('#model').value = state.settings.model || PROVIDERS[state.settings.provider].defaultModel;
     $('#key').value = state.settings.key || '';
     const p = PROVIDERS[state.settings.provider];
-    $('#keyhelp').textContent = p.notes + (p.keyUrl ? ' — المفتاح من: ' + p.keyUrl : '');
+    $('#keyhelp').textContent = p.notes;
+    if (p.keyUrl) {
+        const a = document.createElement('a');
+        a.href = p.keyUrl;
+        a.target = '_blank';
+        a.rel = 'noreferrer';
+        a.textContent = 'افتح صفحة المفتاح';
+        a.style.cssText = 'display:inline-block;margin-top:6px;color:#128c7e;text-decoration:underline';
+        $('#keyhelp').appendChild(document.createElement('br'), a);
+    }
     $('#baseWrap').hidden = state.settings.provider !== 'openaiCompatible';
     $('#baseUrl').value = state.settings.baseUrl || '';
 }
@@ -1186,7 +1210,7 @@ $('#avatarFile').onchange = async (e) => {
         state.persona = { ...state.persona, avatar: dataUrl };
         store.set('persona', state.persona);
         paintPersona();
-    } catch (err) { status('مقدرتش أقرا الصورة: ' + (err.message || err), true); }
+    } catch (err) { status('مقدرتش أقرا الصورة. جرّب صورة تانية.', true); }
 };
 $('#botNameInput').oninput = (e) => {
     state.persona = { ...state.persona, name: e.target.value.trim().slice(0, 24) || 'كلهم' };
@@ -1228,9 +1252,9 @@ $('#sheet').onchange = async (e) => {
         state.sheet = { name: file.name, rows: t.rows.length, headers: t.headers, sheet: t.name };
         state.sheetTable = { name: file.name, sheet: t.name, headers: t.headers, rows: t.rows.map((r) => [...r]) };
         state.sheetDirty = false;
-        $('#sheetinfo').textContent = `${file.name}: ورقة «${t.name}»، ${t.rows.length} صف، ${t.headers.length} عمود.`;
+        $('#sheetinfo').textContent = `الملف «${ltr(file.name)}»، ورقة «${t.name}»، فيه ${ltr(t.rows.length)} صف و${ltr(t.headers.length)} عمود.`;
     } catch (err) {
-        $('#sheetinfo').textContent = 'مقدرتش أقرا الملف: ' + (err.message || err);
+        $('#sheetinfo').textContent = 'مقدرتش اقرا الملف. اتأكد إنه ملف إكسل سليم.';
     }
 };
 
