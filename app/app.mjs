@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=40';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=40';
-import { readSpreadsheet } from './sheet/index.js?v=40';
-import { buildXlsx } from './sheet/write.js?v=40';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=41';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=41';
+import { readSpreadsheet } from './sheet/index.js?v=41';
+import { buildXlsx } from './sheet/write.js?v=41';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1168,7 +1168,7 @@ async function handleText(text, { spoke = false } = {}) {
             state.lastFallback = outText;
             bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : outText);
             if (res.source === 'local') status('الرد ده من الفهم اللي على الجهاز، من غير ما يوصل لخدمة.');
-            const ask = intro ? null : document.createElement('button');
+            const ask = (intro || res.source !== 'local') ? null : document.createElement('button');
             if (ask) {
             ask.className = 'act';
             ask.textContent = 'دوّر على النت';
