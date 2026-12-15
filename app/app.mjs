@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=86';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=86';
-import { readSpreadsheet } from './sheet/index.js?v=86';
-import { buildXlsx } from './sheet/write.js?v=86';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=87';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=87';
+import { readSpreadsheet } from './sheet/index.js?v=87';
+import { buildXlsx } from './sheet/write.js?v=87';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -249,6 +249,7 @@ async function imageAnswer(text) {
     if (!en) en = text;
     // الأول سيرفر كلهم (Workers AI): صور ورا بعض من غير استنى
     let got = await fetchWorkerImage(en.slice(0, 300));
+    if (!got.ok) got = await fetchWorkerImage(en.slice(0, 300));
     if (!got.ok) {
         // الاحتياطي: بوليناشنز، بفاصل 20 ثانية عشان ما يرفضش
         const base = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(en.slice(0, 300)) + '?width=1024&height=1024&nologo=true&seed=' + Math.floor(Math.random() * 1000000);
