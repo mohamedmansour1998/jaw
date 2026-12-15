@@ -199,6 +199,8 @@ export async function complete({ provider = 'gemini', apiKey, model, baseUrl, sy
     try {
         res = await fetchImpl(req.url, { method: 'POST', headers: req.headers, body: JSON.stringify(req.body), signal: ctrl ? ctrl.signal : undefined });
     } catch (e) {
+        const aborted = e && (e.name === 'AbortError' || e.code === 20);
+        if (aborted) throw new LlmError('timeout', 'الخدمة مش بترد في الوقت.');
         throw new LlmError('network', 'الشبكة مش راضية ترد: ' + (e && e.message ? e.message : e));
     } finally {
         if (timer) clearTimeout(timer);
@@ -360,13 +362,16 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
         chain = KEYLESS_ORDER.slice(i).concat(KEYLESS_ORDER.slice(0, i));
     }
     let lastErr = null;
+    const budget = Date.now() + (timeoutMs || 12000);
     for (const prov of chain) {
+        const remaining = budget - Date.now();
+        if (remaining < 1500) { lastErr = { kind: 'timeout' }; break; }
         try {
             const out = await complete({
                 provider: prov,
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
-                baseUrl, fetchImpl, timeoutMs, json: true, system,
+                baseUrl, fetchImpl, timeoutMs: Math.min(remaining, 9000), json: true, system,
                 messages: [{ role: 'user', content: text }]
             });
             const parsed = validateIntent(extractJson(out.text));

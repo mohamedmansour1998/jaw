@@ -20,6 +20,7 @@ const state = {
     voiceName: store.get('voiceName', ''),
     speech: { phase: 'idle', pct: 0, sizeMB: 0 },
     memories: store.get('memories', []),
+    lastFallback: '',
     reminders: [],
     lastDone: '',
     recorder: null,
@@ -341,7 +342,8 @@ async function answerForCall(text) {
         baseUrl: state.settings.baseUrl,
         safetyId: state.deviceId,
         context: cycleText(),
-        memories: state.memories
+        memories: state.memories,
+        timeoutMs: 12000
     });
     if (res.memories && res.memories.length) addMemories(res.memories);
     if (res.intent === 'remind') {
@@ -372,6 +374,13 @@ async function answerForCall(text) {
         return `هسجل ${fieldLabel(v.field)} ${v.amount}. لما تأكد اضغط الزرار.`;
     }
     if (res.intent === 'ask_cycle') return cycleText().slice(0, 300);
+    if (res.source === 'local') {
+        const why = res.reason || '';
+        if (why === 'no-key') return 'مش قادر أوصل لأي خدمة. من الإعدادات اضغط اتوصل بحسابك مرة واحدة.';
+        if (why === 'rate') return 'الخدمة المجانية واقفة دلوقتي. جرّب بعد دقيقة.';
+        if (why === 'timeout') return 'الخدمة مش بترد في الوقت. جرّب تاني.';
+        return 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت.';
+    }
     return res.reply || 'مش متأكد إني فهمت. قول تاني.';
 }
 
@@ -442,6 +451,16 @@ async function lookAtPhoto(file) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch {}
 })();
 
+// لو الجهاز عليه إعدادات قديمة بمزوّد محتاج مفتاح ومفيش مفتاح، نرجع للمزوّد اللي بلا مفتاح
+(function migrateSettings() {
+    const p = state.settings.provider;
+    const spec = PROVIDERS[p];
+    if (!spec || (!spec.keyless && !state.settings.key)) {
+        state.settings = { ...state.settings, provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '' };
+        store.set('settings', state.settings);
+    }
+})();
+
 if (!state.deviceId) {
     state.deviceId = 'jaw-' + Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 6);
     store.set('deviceId', state.deviceId);
@@ -471,6 +490,7 @@ if (!state.settings.key) {
             apiKey: state.settings.key,
             baseUrl: state.settings.baseUrl,
             safetyId: state.deviceId,
+            timeoutMs: 20000,
             system: VISION_PROMPT,
             messages: [{ role: 'user', content: 'بص على الصورة وقولّي اللي فيها.' }],
             images: [{ mime: img.mime, data: img.data }]
@@ -732,7 +752,8 @@ async function handleText(text, { spoke = false } = {}) {
             baseUrl: state.settings.baseUrl,
             safetyId: state.deviceId,
             context: cycleText(),
-            memories: state.memories
+            memories: state.memories,
+            timeoutMs: 12000
         });
         thinking.remove();
         if (res.profile && Object.keys(res.profile).length) {
@@ -770,7 +791,20 @@ async function handleText(text, { spoke = false } = {}) {
             bubble(cycleText());
         } else {
             const intro = res.source === 'local' && state.profile.name && /(?:اسمي|انا اسمي|أنا اسمي|بشتغل|شغلي)/.test(text);
-            bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : (res.reply || 'مش فاهم الطلب. جرّب: «سجل مصروف 200».'));
+            let text = res.reply || 'مش فاهم الطلب.';
+            if (!intro && res.source === 'local') {
+                const why = res.reason || '';
+                if (why === 'no-key') text = 'مش قادر أوصل لأي خدمة دلوقتي. افتح الإعدادات واضغط «اتوصل بحسابك» مرة واحدة، وبعدها هرد على كل حاجة.';
+                else if (why === 'rate') text = 'الخدمة المجانية واقفة دلوقتي (حد الاستخدام). جرّب بعد دقيقة، أو اتوصل بحسابك من الإعدادات.';
+                else if (why === 'timeout') text = 'الخدمة مش بترد في الوقت. جرّب تاني بعد لحظات.';
+                else if (why === 'network' || why === 'error' || why === 'http') text = 'مش قادر أوصل للخدمة دلوقتي. اتأكد من النت وجرّب تاني.';
+                else if (why === 'bad-json') text = 'الخدمة ردت برد مش مفهوم. جرّب صياغة تانية.';
+            }
+            if (text === state.lastFallback) {
+                text = 'لسه مش قادر. جرّب بعد شوية أو من الإعدادات اتوصل بحسابك.';
+            }
+            state.lastFallback = text;
+            bubble(intro ? `تمام يا ${state.profile.name}، سمعت اسمك وهفتكره.` : text);
             if (res.source === 'local') status('الرد ده من الفهم المحلي' + (res.reason ? ' (' + res.reason + ')' : ''));
             const ask = intro ? null : document.createElement('button');
             if (ask) {
@@ -788,6 +822,7 @@ async function handleText(text, { spoke = false } = {}) {
                         apiKey: state.settings.key,
                         baseUrl: state.settings.baseUrl,
                         safetyId: state.deviceId,
+                        timeoutMs: 15000,
                         context: cycleText()
                     });
                     bubble(g.text || 'مالقيتش معلومة محدثة.');
@@ -951,8 +986,8 @@ $('#sheet').onchange = async (e) => {
     }
 };
 
-if (!state.settings.key) {
-    status('مفيش مفتاح لسه. افتح الإعدادات والصق مفتاح Gemini المجاني.');
+if (!state.settings.key && !PROVIDERS[state.settings.provider].keyless) {
+    status('اختار «اتوصل بحسابك» من الإعدادات، أو استخدم المجاني بدون مفتاح.');
 }
 if (!state.persona.avatar) {
     const av = document.createElement('canvas');
