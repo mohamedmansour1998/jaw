@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=48';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=48';
-import { readSpreadsheet } from './sheet/index.js?v=48';
-import { buildXlsx } from './sheet/write.js?v=48';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=49';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=49';
+import { readSpreadsheet } from './sheet/index.js?v=49';
+import { buildXlsx } from './sheet/write.js?v=49';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1142,6 +1142,10 @@ async function handleText(text, { spoke = false } = {}) {
             // الرد لازم يبقى نص: بعض الموديلات بترجع جوه الرد حاجة متداخلة
             const asText = (x) => (typeof x === 'string' ? x : (x && typeof x.text === 'string' ? x.text : (x && typeof x.reply === 'string' ? x.reply : '')));
             let outText = asText(res.reply) || asText(res.values && res.values.text) || 'مش فاهم الطلب.';
+            // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
+            if (/\b(سجلت|حفظت|اتسجل)\b/.test(outText) && res.intent !== 'log') {
+                outText = outText.replace(/\bسجلت\b/g, 'هسجل').replace(/\bحفظت\b/g, 'هفتكر').replace(/\bاتسجل\b/g, 'هيتسجل');
+            }
             if (!intro && res.source === 'local') {
                 const why = res.reason || '';
                 if (why === 'no-key') outText = 'الخدمة المجانية مش راضية ترد دلوقتي. الشبكة عندك شغالة والتطبيق شغال، بس الخدمة نفسها مش بترد؛ هرد من اللي فاهمه على الجهاز، وجرّب تاني بعد شوية.';
