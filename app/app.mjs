@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=8';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=8';
-import { readSpreadsheet } from './sheet/index.js?v=8';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=9';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=9';
+import { readSpreadsheet } from './sheet/index.js?v=9';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -671,6 +671,107 @@ function cycleText() {
 const FIELD_LABEL = { dead: 'نافق', feed: 'علف', weight: 'وزن', med: 'دواء' };
 function fieldLabel(f) { return FIELD_LABEL[f] || String(f || ''); }
 
+// ---------- خطة بعدة خطوات: بتتعرض الأول، وكل خطوة بتبان، وفيه زرار وقف ----------
+async function runPlan(steps) {
+    const planId = 'plan' + Date.now();
+    const box = document.createElement('div');
+    box.className = 'card bot';
+    box.dataset.plan = planId;
+    const title = document.createElement('div');
+    title.textContent = 'الخطة (مش هبدأ غير لما توافق):';
+    title.style.fontWeight = '700';
+    title.style.marginBottom = '6px';
+    box.appendChild(title);
+    const rows = steps.map((s, i) => {
+        const r = document.createElement('div');
+        r.style.cssText = 'display:flex;gap:8px;align-items:flex-start;padding:4px 0';
+        const mark = document.createElement('span');
+        mark.textContent = '•';
+        const label = document.createElement('span');
+        label.textContent = `${i + 1}. ${s.do === 'search' ? 'أدوّر' : s.do === 'draft' ? 'أكتب مسودة' : s.do === 'remind' ? 'أفكّرك' : 'أجاوب'}: ${s.text}`;
+        const state = document.createElement('span');
+        state.style.cssText = 'margin-inline-start:auto;color:#667781;font-size:13px';
+        state.textContent = 'لسه';
+        r.append(mark, label, state);
+        box.appendChild(r);
+        return state;
+    });
+    const controls = document.createElement('div');
+    controls.className = 'row';
+    controls.style.marginTop = '8px';
+    const go = document.createElement('button');
+    go.className = 'act';
+    go.textContent = 'ابدأ';
+    const stop = document.createElement('button');
+    stop.className = 'alt';
+    stop.textContent = 'وقّف';
+    stop.disabled = true;
+    controls.append(go, stop);
+    box.appendChild(controls);
+    $('#log').appendChild(box);
+    speak('عندي خطة من ' + steps.length + ' خطوات. اضغط ابدأ لما توافق.');
+
+    let cancelled = false;
+    stop.onclick = () => { cancelled = true; stop.disabled = true; status('وقفت.'); speak('وقفت.'); };
+
+    go.onclick = async () => {
+        go.disabled = true;
+        stop.disabled = false;
+        for (let i = 0; i < steps.length; i++) {
+            if (cancelled) { rows[i].textContent = 'اتلغت'; continue; }
+            rows[i].textContent = 'بشتغل…';
+            const s = steps[i];
+            try {
+                if (s.do === 'search') {
+                    const g = await askWithSources({
+                        question: s.text,
+                        provider: state.settings.provider,
+                        model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
+                        apiKey: state.settings.key,
+                        baseUrl: state.settings.baseUrl,
+                        safetyId: state.deviceId,
+                        timeoutMs: 15000,
+                        context: cycleText()
+                    });
+                    bubble(g.text || 'مالقيتش معلومة محدثة.');
+                    sourcesBlock(g.sources || []);
+                    rows[i].textContent = 'خلص';
+                } else if (s.do === 'draft') {
+                    const card = bubble(`مسودة رسالة:\n\n${s.text}\n\nمفيش حاجة هتطلع غير لما تضغط «ابعت».`);
+                    const r2 = document.createElement('div');
+                    r2.className = 'row';
+                    const sendB = document.createElement('button');
+                    sendB.className = 'act';
+                    sendB.textContent = 'ابعت';
+                    sendB.onclick = async () => {
+                        try {
+                            if (navigator.share) await navigator.share({ text: s.text });
+                            else await navigator.clipboard.writeText(s.text);
+                            card.textContent = 'اتفتح اختيار التطبيق اللي هيتبعت منه.';
+                            r2.remove();
+                        } catch (e) { if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة.', true); }
+                    };
+                    r2.appendChild(sendB);
+                    $('#log').appendChild(r2);
+                    rows[i].textContent = 'مستنية موافقتك';
+                } else if (s.do === 'remind') {
+                    setReminder({ text: s.text, minutes: s.minutes || 30 });
+                    bubble(`هفكّرك: ${s.text} (بعد ${s.minutes || 30} دقيقة)`);
+                    rows[i].textContent = 'اتظبط';
+                } else {
+                    bubble(s.text);
+                    rows[i].textContent = 'خلص';
+                }
+            } catch (e) {
+                rows[i].textContent = 'فشلت';
+                bubble('الخطوة دي مش راضية تخلص: ' + (e.message || e));
+            }
+        }
+        stop.disabled = true;
+        status(cancelled ? 'الخطة اتوقفت.' : 'الخطة خلصت.');
+    };
+}
+
 // ---------- الكتابة في الملف: معاينة، تأكيد، وبعدها تنزيل ----------
 const COLUMN_WORDS = {
     'التاريخ': ['تاريخ', 'التاريخ', 'date'],
@@ -856,6 +957,8 @@ async function handleText(text, { spoke = false } = {}) {
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
             row.append(ok, no);
             $('#log').appendChild(row);
+        } else if (res.intent === 'plan') {
+            await runPlan(res.values.steps);
         } else if (res.intent === 'draft') {
             const v = res.values;
             const card = bubble(`مسودة رسالة${v.to ? ' لـ' + v.to : ''}:\n\n${v.text}\n\nمفيش حاجة هتطلع من التليفون غير لما تضغط «ابعت».`);

@@ -235,7 +235,7 @@ export function extractJson(text) {
 export function validateIntent(obj) {
     if (!obj || typeof obj !== 'object') return null;
     let kind = String(obj.intent || obj.kind || '').trim();
-    const allowed = ['log', 'ask_cycle', 'remind', 'draft', 'whatsapp_draft', 'help', 'chat', 'unknown'];
+    const allowed = ['log', 'ask_cycle', 'remind', 'draft', 'plan', 'whatsapp_draft', 'help', 'chat', 'unknown'];
     if (!allowed.includes(kind)) {
         // مزوّدين مختلفين بيرجعوا أسماء حقول مختلفة. لو فيه رد مفهوم، نخليه محادثة.
         const loose = obj.reply || obj.response || obj.answer || obj.text || obj.message;
@@ -253,6 +253,21 @@ export function validateIntent(obj) {
     }
     if (obj.profile && typeof obj.profile === 'object') {
         for (const k of ['name', 'work', 'notes']) if (obj.profile[k]) out.profile[k] = String(obj.profile[k]).slice(0, 200);
+    }
+    if (kind === 'plan') {
+        const steps = Array.isArray(obj.steps) ? obj.steps : (Array.isArray((obj.values || {}).steps) ? obj.values.steps : []);
+        const clean = steps
+            .map((s) => ({
+                do: ['search', 'draft', 'remind', 'answer'].includes(String(s && s.do)) ? String(s.do) : 'answer',
+                text: String((s && (s.text || s.title)) || '').trim().slice(0, 300),
+                minutes: Number((s && s.minutes) || 0) || 0
+            }))
+            .filter((s) => s.text.length > 1)
+            .slice(0, 5);
+        if (clean.length < 2) return null;
+        out.intent = 'plan';
+        out.values = { steps: clean };
+        return out;
     }
     if (kind === 'draft' || kind === 'whatsapp_draft') {
         const v = obj.values || {};
@@ -338,6 +353,7 @@ export const SYSTEM_PROMPT = `انت «كلهم»، مساعد شخصي بيتك
 - متخترعش أي رقم. لو الرقم مش موجود في كلامه، خليه null وسيب intent=unknown.
 - لو الرقم أو العنبر مش واضح، اسأل في reply وسيب intent=unknown.
 - أي رسالة لحد تبقى مسودة بس، ومينفعش تقول إنها اتبعتت.
+- لو الطلب فيه أكتر من خطوة (مثلاً: دور واتأكد، وبعدين اكتب رسالة، وفكرني)، استخدم intent="plan" و steps: مصفوفة من {"do": "search|draft|remind|answer", "text": "<الخطوة>", "minutes": <للتذكير بس>}.
 - لو المستخدم طلب تكتب رسالة لحد، استخدم intent="draft" و values = {"to": "<اسم اللي هيبعت لو، لو مذكور>", "text": "<نص الرسالة بالمصري زي ما هو عايز يبعتها>"}.
 - متحسبش أرقام من دماغك. لو محتاج أرقام، اطلبها من التطبيق.
 - الرد بالمصري، من غير فصحى متكلّفة.
