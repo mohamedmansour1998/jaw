@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=96';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=96';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=96';
-import { readSpreadsheet } from './sheet/index.js?v=96';
-import { buildXlsx } from './sheet/write.js?v=96';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=97';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=97';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=97';
+import { readSpreadsheet } from './sheet/index.js?v=97';
+import { buildXlsx } from './sheet/write.js?v=97';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -2022,7 +2022,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=96'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=97'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2086,13 +2086,20 @@ async function linkAnswer(text, url) {
     }
     const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
     const ask = isJob
-        ? 'دي صفحة وظيفة. اللي فاكره عن المستخدم: ' + (factsBlock() || 'مفيش') + '\n\nنص الصفحة:\n' + j.text + '\n\nاكتب بالمصري: (١) تنفعه ولا لأ وليه، في ٣ جمل، من خبرته اللي فوق بالظبط. (٢) أهم ٣ حاجات مطلوبة في الوظيفة. (٣) بعد سطر ---إيميل--- اكتب إيميل تقديم قصير جاهز يبعته، من ٤ سطور، بأسلوبه، وفيه اسمه لو معروف.'
+        ? 'المستخدم بعتلك لينك وظيفة ومحتاج قرار. اللي فاكره عنه: ' + (factsBlock() || 'مفيش') + '\n\nنص الصفحة:\n' + j.text + '\n\nاكتب الرد بالمصري بالشكل ده بالظبط، وممنوع تسأله أي سؤال وممنوع تقول إنك مش عارف: أول سطر حكمك «تنفعه ولا لأ» والسبب من خبرته في جملتين. بعدين ٣ نقط بأهم اللي مطلوب في الوظيفة. بعدين سطر فيه ---إيميل--- وبعده إيميل تقديم قصير ٤ سطور جاهز يتبعت باسمه.'
         : 'لخص الصفحة دي بالمصري في ٥ نقط قصيرة، ولو فيها أرقام أو أسعار اذكرها زي ما هي:\n' + j.text;
     let reply = '';
     try { reply = await chatReply({ text: ask, history: [], memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 25000 }); } catch (e) { reply = ''; }
     stop();
     if (!reply) { bubble('فتحت الصفحة بس مش قادر ألخصها دلوقتي. جرّب تاني.'); return; }
-    const parts = String(reply).split(/---\s*إيميل\s*---/);
+    let parts = String(reply).split(/---\s*إيميل\s*---/);
+    if (isJob && !(parts[1] && parts[1].trim())) {
+        const mail = await chatReply({
+            text: 'اكتب إيميل تقديم قصير (٤ سطور) بالمصري، جاهز يتبعت، عن الوظيفة دي: ' + (j.title || '') + ' | ومحتواه: ' + String(parts[0]).slice(0, 600) + ' | المستخدم: ' + (factsBlock() || '') + ' | ممنوع أي سؤال أو شرح، الإيميل بس.',
+            history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000
+        }).catch(function () { return ''; });
+        if (mail && String(mail).trim()) parts = [parts[0], String(mail)];
+    }
     bubble(parts[0].trim());
     if (parts[1] && parts[1].trim()) emailCard(parts[1].trim());
     rememberTurn(text, parts[0].trim().slice(0, 300));
