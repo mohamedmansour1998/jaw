@@ -256,7 +256,14 @@ export function validateIntent(obj) {
     }
     if (kind === 'draft' || kind === 'whatsapp_draft') {
         const v = obj.values || {};
-        const body = String(v.text || v.message || '').trim();
+        let body = String(v.text || v.message || '').trim();
+        if (body.length < 2) {
+            // بعض الموديلين بيرجعوا نص الرسالة في reply مع تسمية قبله
+            body = String(obj.reply || '')
+                .replace(/^\s*\u0645\u0633\u0648\u062f\u0629[^:\n]*:\s*/, '')
+                .replace(/^["\u201c\u00ab]+|["\u201d\u00bb]+$/g, '')
+                .trim();
+        }
         if (body.length < 2) return null;
         out.intent = 'draft';
         out.values = { to: String(v.to || v.recipient || '').trim().slice(0, 80), text: body.slice(0, 1200) };
