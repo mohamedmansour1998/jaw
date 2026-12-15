@@ -50,7 +50,8 @@ export const PROVIDERS = {
         build: ({ system, messages }) => ({
             url: 'https://kolahm.mohamed18mansour1998.workers.dev/',
             headers: { 'content-type': 'application/json' },
-            body: { messages: (system ? [{ role: 'system', content: system }] : []).concat(messages) }
+            body: { messages: (system ? [{ role: 'system', content: system }] : []).concat(messages) },
+            parse: (j) => ({ text: (j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '' })
         })
     },
     keyless: {
