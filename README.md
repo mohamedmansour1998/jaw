@@ -43,6 +43,18 @@
 
 أول تشغيل بينزّل نموذج الكلام (حوالي 69 ميجا) من مستودع صاحبه على Hugging Face، وبيتحفظ بعد كده.
 
+**المزوّدين والمفاتيح:** التطبيق مبني على واجهة واحدة، ومفيش مزوّد محتكر. من الإعدادات تختار المزوّد والموديل وتحط مفتاحك بنفسك، والمفتاح بيتخزن على تليفونك بس:
+
+| المزوّد | المفتاح من | ملاحظة |
+| --- | --- | --- |
+| Gemini | https://aistudio.google.com/apikey | طبقة مجانية بدون كارت، وبتدعم الصور والبحث في المجاني |
+| Groq | https://console.groq.com/keys | مجاني، سريع، حدود يومية |
+| OpenRouter | https://openrouter.ai/keys | موديلات مجانية بحدود |
+| Anthropic | https://console.anthropic.com/settings/keys | مفيش طبقة مجانية، بالدفع |
+| أي خدمة متوافقة مع OpenAI | من الخدمة نفسها | اختار «أي خدمة متوافقة» واكتب عنوان الخدمة والموديل |
+
+عشان تضيف مزوّد جديد في الكود: اكتب دالة `build` جديدة في `phone/app/llm.mjs` بترجع `{ url, headers, body, parse }`، وضيفها للجدول `PROVIDERS`. بس كده: كل باقي التطبيق مش بيتغير، والاحتياطي المحلي لسه شغال لو المزوّد وقع.
+
 **أول دقيقة:** الصفحة بتفتح على الشات علطول، مفيش تسجيل ولا حاجة قبل أول فايدة. اضغط الزر الكبير وقول «سجل مصروف 200»: هيفهمك ويعرض عليك السجل ويستنى تأكيدك، وبعدها بيظهر زر مشاركة للملخص. ده كله من غير مفتاح ومن غير أي حساب. المفتاح بيتطلب بس لما تعوز ردود أذكى وبحث وكاميرا.
 
 **الصور:** صورة الكاميرا بتتصغّر على التليفون قبل ما تتبعت، وبتروح للمزوّد بس. الموديل بيقراها ويجاوب بس، ومبيكتبش حاجة من نفسه: أي تسجيل بيتعرض عليك وبيستنى تأكيدك. من غير مفتاح، زر الكاميرا مبيشتغلش، والتطبيق بيقولك كده.
@@ -98,5 +110,7 @@ Jaw (جو) is a personal assistant that speaks Egyptian Arabic, for Windows and 
 - **Jaw** is the phone app: a page you add to your home screen. The screen is two buttons, one large talk button and a camera button, and replies are read aloud, so nothing important depends on reading or typing. Arabic speech is transcribed on the device, understanding and replies come from a hosted model you choose (the camera sends a photo for the model to look at), and anything that gets written waits for your confirmation. You pick the assistant's name and its picture from your phone's photos. It opens straight into the chat with no sign-up: press the big button, say what you want, confirm the record it shows back, and a share button appears so you can show someone what it did.
 
 Phone app: https://mohamedmansour1998.github.io/jaw/app/
+
+Providers are one interface in `phone/app/llm.mjs` (Gemini, Groq, OpenRouter, Anthropic, and any OpenAI-compatible service with your own base URL), and you paste your own key in Settings; it is kept on the device. To add a provider in code, write a `build` function that returns `{ url, headers, body, parse }` and add it to `PROVIDERS`. The local on-device fallback keeps working when a provider fails or there is no key.
 
 Nothing Windows-specific has been run on Windows, and the phone app has not been run on a real phone. The camera path has been tested in a browser against a stubbed model reply, not against Google with a real key. Spoken replies use whatever Arabic voice the device has, so how they sound varies by phone. The table above says exactly what was tested and what was not.

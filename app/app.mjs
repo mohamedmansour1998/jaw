@@ -10,7 +10,7 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'gemini', model: PROVIDERS.gemini.defaultModel, key: '' }),
+    settings: store.get('settings', { provider: 'gemini', model: PROVIDERS.gemini.defaultModel, key: '', baseUrl: '' }),
     sheet: null,
     rows: store.get('rows', []),
     profile: store.get('profile', {}),
@@ -181,6 +181,7 @@ async function lookAtPhoto(file) {
             provider: state.settings.provider,
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
             apiKey: state.settings.key,
+            baseUrl: state.settings.baseUrl,
             system: VISION_PROMPT,
             messages: [{ role: 'user', content: 'بص على الصورة وقولّي اللي فيها.' }],
             images: [{ mime: img.mime, data: img.data }]
@@ -321,6 +322,7 @@ async function handleText(text, { spoke = false } = {}) {
             provider: state.settings.provider,
             model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
             apiKey: state.settings.key,
+            baseUrl: state.settings.baseUrl,
             context: cycleText()
         });
         thinking.remove();
@@ -369,6 +371,7 @@ async function handleText(text, { spoke = false } = {}) {
                         provider: state.settings.provider,
                         model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
                         apiKey: state.settings.key,
+                        baseUrl: state.settings.baseUrl,
                         context: cycleText()
                     });
                     bubble(g.text || 'مالقيتش معلومة محدثة.');
@@ -464,6 +467,8 @@ function paintSettings() {
     $('#key').value = state.settings.key || '';
     const p = PROVIDERS[state.settings.provider];
     $('#keyhelp').textContent = p.notes + (p.keyUrl ? ' — المفتاح من: ' + p.keyUrl : '');
+    $('#baseWrap').hidden = state.settings.provider !== 'openaiCompatible';
+    $('#baseUrl').value = state.settings.baseUrl || '';
 }
 sel.onchange = () => { state.settings.provider = sel.value; state.settings.model = PROVIDERS[sel.value].defaultModel; paintSettings(); };
 $('#pickAvatar').onclick = () => $('#avatarFile').click();
@@ -486,7 +491,7 @@ $('#share').onclick = shareLast;
 $('#whoBtn').onclick = () => { paintSettings(); $('#settings').hidden = false; };
 $('#close').onclick = () => { $('#settings').hidden = true; };
 $('#save').onclick = () => {
-    state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim() };
+    state.settings = { provider: sel.value, model: $('#model').value.trim(), key: $('#key').value.trim(), baseUrl: $('#baseUrl').value.trim() };
     store.set('settings', state.settings);
     $('#settings').hidden = true;
     status('اتحفظ على التليفون.');
