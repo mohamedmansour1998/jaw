@@ -57,9 +57,13 @@ button.alt{background:#8a7a70;color:#fff;border:0;border-radius:14px;padding:14p
 #hangUp{width:76px;height:76px;border-radius:50%;border:0;background:#d93025;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px #0006}
 #callHint{font-size:13px;opacity:.7;text-align:center;max-width:300px}
 #updateBar{position:fixed;left:0;right:0;top:0;z-index:20;background:#075e54;color:#fff;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;font-size:15px}
+#chips{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:88%;padding:2px 2px 6px}
+#chips button{border:1px solid var(--acc);background:#fff;color:var(--acc2);border-radius:16px;padding:9px 13px;font-size:15px;font-family:inherit;cursor:pointer}
+#chips button:active{background:#e7f4ef}
 #updateBar button{background:#fff;color:#075e54;border:0;border-radius:10px;padding:8px 14px;font-size:15px;font-weight:700}
 #settings{position:fixed;inset:0;background:var(--panel);z-index:9;overflow:auto;padding:14px 14px 40px}
 #settings h3{margin:0 0 10px;font-size:20px;color:var(--acc2)}
+#adv summary{font-size:15px;color:var(--mute);cursor:pointer;padding:4px 0}
 #settings .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
 #pickAvatar{width:96px;height:96px;border-radius:50%;object-fit:cover;background:#dcefe3;display:block;margin:0 auto 8px;border:2px dashed var(--line);cursor:pointer}
 label{display:block;margin:12px 0 6px;font-size:15px;color:var(--mute)}
@@ -83,6 +87,7 @@ a{color:var(--acc2)}
 </header>
 <main id="log">
   <div class="card bot" id="hello">أهلًا. أنا كلهم. اتكلم أو اكتب، وأنا أرد عليك.<span class="t"></span></div>
+  <div id="chips" aria-label="اقتراحات"></div>
 </main>
 <div id="bar">
   <div id="note"></div>
@@ -142,19 +147,22 @@ a{color:var(--acc2)}
     <button class="act" id="share" style="width:100%" hidden>شارك اللي عمله معاك</button>
     <button class="act" id="connect" style="width:100%;margin-top:8px">اتوصل بحسابك (بدون مفتاح)</button>
     <div class="hint" id="connectMsg" style="margin-top:6px"></div>
-    <label>أو المفتاح بنفسك</label>
-    <select id="provider"></select>
-    <label>الموديل (سيبه زي ما هو لو مش متأكد)</label>
-    <input type="text" id="model" dir="ltr">
-    <div id="baseWrap" hidden>
-      <label>عنوان الخدمة</label>
-      <input type="text" id="baseUrl" dir="ltr" placeholder="https://api.example.com/v1">
-    </div>
-    <label>المفتاح</label>
-    <input type="password" id="key" dir="ltr" placeholder="الصق المفتاح هنا">
-    <div class="hint" id="keyhelp" style="margin-top:8px"></div>
+    <details id="adv">
+      <summary>إعدادات متقدمة (لو عندك مفتاح لخدمة تانية)</summary>
+      <label>الخدمة</label>
+      <select id="provider"></select>
+      <label>الموديل (سيبه زي ما هو لو مش متأكد)</label>
+      <input type="text" id="model" dir="ltr">
+      <div id="baseWrap" hidden>
+        <label>عنوان الخدمة</label>
+        <input type="text" id="baseUrl" dir="ltr" placeholder="https://api.example.com/v1">
+      </div>
+      <label>المفتاح</label>
+      <input type="password" id="key" dir="ltr" placeholder="الصق المفتاح هنا">
+      <div class="hint" id="keyhelp" style="margin-top:8px"></div>
+    </details>
   </div>
-  <div class="box">
+  <div class="box" id="sheetBox">
     <label>اقرا ملف إكسل من التليفون</label>
     <input type="file" id="sheet" accept=".xlsx,.csv">
     <div class="hint" id="sheetinfo" style="margin-top:8px"></div>
@@ -162,6 +170,6 @@ a{color:var(--acc2)}
   </div>
   <div class="row"><button class="act" id="save" style="flex:1">احفظ</button><button class="alt" id="close" style="flex:1">قفل</button></div>
 </section>
-<script type="module" src="./app.mjs?v=19"></script>
+<script type="module" src="./app.mjs?v=20"></script>
 </body>
 </html>

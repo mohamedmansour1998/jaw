@@ -1,8 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=19';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=19';
-import { readSpreadsheet } from './sheet/index.js?v=19';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=20';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=20';
+import { readSpreadsheet } from './sheet/index.js?v=20';
+import { buildXlsx } from './sheet/write.js?v=20';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -10,7 +11,7 @@ const store = {
     set(k, v) { try { localStorage.setItem('jaw.' + k, JSON.stringify(v)); } catch {} }
 };
 const state = {
-    settings: store.get('settings', { provider: 'pollinations', model: PROVIDERS.pollinations.defaultModel, key: '', baseUrl: '' }),
+    settings: store.get('settings', { provider: 'keyless', model: PROVIDERS.keyless.defaultModel, key: '', baseUrl: '' }),
     deviceId: store.get('deviceId', ''),
     sheet: null,
     sheetTable: null,
@@ -371,7 +372,7 @@ async function answerForCall(text) {
     if (res.memories && res.memories.length) addMemories(res.memories);
     if (res.intent === 'remind') {
         const r = setReminder(res.values);
-        return `تمام، هفكرك بعد ${res.values.minutes} دقيقة: ${r.text}`;
+        return `تمام، هفكرك بعد ${res.values.minutes} دقيقة: ${r.text}\n(التذكير بيشتغل والتطبيق مفتوح.)`;
     }
     if (res.profile && Object.keys(res.profile).length) {
         state.profile = { ...state.profile, ...res.profile };
@@ -380,7 +381,7 @@ async function answerForCall(text) {
     if (res.intent === 'log') {
         const v = res.values;
         // في المكالمة بنسأل بصوت، والكتابة بتحصل بس لما يأكد
-        const card = bubble(`هسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}. قول «أكد» أو اضغط الزرار.`);
+        const card = bubble(`هسجل ${v.amount} ${fieldPhrase(v.field, v.house)}. قول «أكد» أو اضغط الزرار.`);
         const row = document.createElement('div');
         row.className = 'row';
         const ok = document.createElement('button');
@@ -389,7 +390,7 @@ async function answerForCall(text) {
         ok.onclick = () => {
             state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
             store.set('rows', state.rows);
-            card.textContent = `اتسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}.`;
+            card.textContent = `اتسجل ${v.amount} ${fieldPhrase(v.field, v.house)}.`;
             row.remove();
         };
         row.appendChild(ok);
@@ -426,6 +427,24 @@ function paintPersona() {
     const ht = hello && hello.querySelector('.t');
     if (ht && !ht.textContent) ht.textContent = stamp();
     if (hello) hello.textContent = `أهلًا. أنا ${name || 'كلهم'}. اضغط الزرار الكبير واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
+}
+
+// اقتراحات البداية: بتختفي أول ما المستخدم يكتب أو يتكلم
+const STARTERS = ['فكرني بعد ساعة', 'اكتب رسالة لحد', 'اعمل خطة لمشوار بكرة'];
+function paintStarters() {
+    const box = $('#chips');
+    if (!box) return;
+    box.innerHTML = '';
+    const onlyHello = document.querySelectorAll('#log .card').length <= 1;
+    if (!onlyHello) { box.hidden = true; return; }
+    box.hidden = false;
+    for (const s of STARTERS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = s;
+        b.onclick = () => { box.hidden = true; handleText(s); };
+        box.appendChild(b);
+    }
 }
 
 // بتصغّر الصورة قبل التخزين: 256 بكسل وJPEG، عشان تفضل سريعة على تليفون متوسط
@@ -683,7 +702,7 @@ function cycleText() {
     const p = state.profile || {};
     if (p.name || p.work) parts.push('المستخدم: ' + [p.name, p.work].filter(Boolean).join(' — '));
     if (state.sheet) parts.push(`آخر ملف اتقرا: «${ltr(state.sheet.name)}»، ورقة «${state.sheet.sheet || ''}»، فيه ${ltr(state.sheet.rows)} صف، والأعمدة: ${state.sheet.headers.join('، ')}`);
-    if (byField.size) parts.push('اللي اتسجل من التطبيق:\n' + [...byField.entries()].map(([k, v]) => `• ${k}: ${v}`).join('\n'));
+    if (byField.size) parts.push('اللي اتسجل من التطبيق:\n' + [...byField.entries()].map(([k, v]) => `• ${v} ${k}`).join('\n'));
     else parts.push('مفيش تسجيلات في التطبيق لسه.');
     return parts.join('\n\n');
 }
@@ -832,7 +851,11 @@ function buildRowPreview(v) {
     const houseIdx = v.house ? findColumn(table.headers, 'عنبر') : -1;
     const fieldIdx = findColumn(table.headers, fieldLabel(v.field));
     const row = new Array(table.headers.length).fill('');
-    if (dateIdx >= 0) row[dateIdx] = new Date().toISOString().slice(0, 10);
+    if (dateIdx >= 0) {
+        const d = new Date();
+        const two = (n) => String(n).padStart(2, '0');
+        row[dateIdx] = `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
     if (houseIdx >= 0 && v.house) row[houseIdx] = String(v.house);
     if (fieldIdx >= 0) row[fieldIdx] = String(v.amount);
     for (let i = 0; i < table.headers.length; i++) values.push(`${table.headers[i] || 'عمود ' + (i + 1)} = ${row[i] === '' ? '—' : row[i]}`);
@@ -853,11 +876,21 @@ function downloadSheetCsv() {
         const s = String(cellText(x));
         return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
     };
-    const lines = [state.sheetTable.headers.map(esc).join(',')].concat(state.sheetTable.rows.map((r) => r.map(esc).join(',')));
-    const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const rows = [state.sheetTable.headers].concat(state.sheetTable.rows.map((r) => r.map(cellText)));
+    let blob;
+    let fileName;
+    try {
+        const bytes = buildXlsx({ sheetName: state.sheetTable.sheet || 'ورقة', rows });
+        blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        fileName = (state.sheetTable.name || 'ملف').replace(/\.(xlsx|xlsm|xls)$/i, '') + '.xlsx';
+    } catch {
+        const lines = [state.sheetTable.headers.map(esc).join(',')].concat(state.sheetTable.rows.map((r) => r.map(esc).join(',')));
+        blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+        fileName = (state.sheetTable.name || 'ملف').replace(/\.(xlsx|xlsm|csv)$/i, '') + '.csv';
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (state.sheetTable.name || 'sheet').replace(/\.(xlsx|xlsm|csv)$/i, '') + '-updated.csv';
+    a.download = fileName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -929,6 +962,12 @@ async function handleText(text, { spoke = false } = {}) {
     state.busy = true;
     bubble(text, 'card me');
     const thinking = bubble('بفكر…');
+    const thinkStart = Date.now();
+    const thinkTick = setInterval(() => {
+        const s = Math.round((Date.now() - thinkStart) / 1000);
+        thinking.textContent = s >= 3 ? `بفكر… (${s} ثانية)` : 'بفكر…';
+    }, 1000);
+    const stopThinking = () => { clearInterval(thinkTick); thinking.remove(); };
     try {
         const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,40})/.exec(text);
         if (named) {
@@ -948,7 +987,7 @@ async function handleText(text, { spoke = false } = {}) {
             memories: state.memories,
             timeoutMs: 16000
         });
-        thinking.remove();
+        stopThinking();
         if (res.profile && Object.keys(res.profile).length) {
             state.profile = { ...state.profile, ...res.profile };
             store.set('profile', state.profile);
@@ -957,13 +996,13 @@ async function handleText(text, { spoke = false } = {}) {
         if (res.intent === 'log') {
             const v = res.values;
             const preview = buildRowPreview(v);
-            let head = `هسجل: ${fieldPhrase(v.field, v.house)} ${v.amount}.`;
+            let head = `هسجل ${v.amount} ${fieldPhrase(v.field, v.house)}.`;
             if (preview) {
                 const ltr = (x) => '\u2066' + String(x) + '\u2069';
                 head += `\n\nفي ملف «${ltr(state.sheetTable.name)}» ورقة «${state.sheetTable.sheet}»:\n` + preview.values.join('\n');
                 if (!preview.mapped) head += '\n\n(مفيش عمود واضح للحاجة دي — راجع الصف قبل التأكيد)';
             } else {
-                head += '\n\nمفيش ملف مفتوح. لو عايز يتكتب في شيت، افتح الإعدادات واختار الملف.';
+                head += '\n\nمفيش ملف مفتوح. لو عايز التسجيل ينزل في ملف إكسل، افتح ملفك من الزرار اللي تحت.';
             }
             const card = bubble(head + '\n\nمش هكتب حاجة غير لما تأكد.');
             const row = document.createElement('div');
@@ -978,14 +1017,25 @@ async function handleText(text, { spoke = false } = {}) {
                 state.rows.push({ ...v, at: new Date().toISOString(), source: res.source });
                 store.set('rows', state.rows);
                 const wrote = preview ? commitSheetRow(preview.row) : false;
-                card.textContent = `اتسجل في سجل التطبيق: ${fieldPhrase(v.field, v.house)} ${v.amount}.`
-                    + (wrote ? `\nواتضاف صف في «${state.sheetTable.name}». اضغط «نزّل الملف بعد التسجيل».` : '')
-                    + `\n\n${cycleText()}`;
-                rememberDone(`كلهم سجّل معايا: ${fieldPhrase(v.field, v.house)} ${v.amount}.`);
+                card.textContent = `اتسجل ${v.amount} ${fieldPhrase(v.field, v.house)}.`
+                    + (wrote ? `\nواتضاف صف في «${ltr(state.sheetTable.name)}». اضغط «نزّل الملف بعد التسجيل» وهتنزل نسخة من ملفك فيها الصف الجديد.` : '\nمفيش ملف مفتوح، فالتسجيل في سجل التطبيق بس.');
+                rememberDone(`كلهم سجّل معايا ${v.amount} ${fieldPhrase(v.field, v.house)}.`);
                 row.remove();
             };
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
-            row.append(ok, no);
+            if (!preview) {
+                const open = document.createElement('button');
+                open.className = 'alt';
+                open.textContent = 'افتح ملف إكسل';
+                open.onclick = () => {
+                    openSettings();
+                    const box = $('#sheetBox');
+                    if (box) { box.scrollIntoView({ block: 'center' }); box.style.outline = '3px solid #128c7e'; setTimeout(() => { box.style.outline = ''; }, 2500); }
+                };
+                row.append(ok, no, open);
+            } else {
+                row.append(ok, no);
+            }
             $('#log').appendChild(row);
         } else if (res.intent === 'plan') {
             await runPlan(res.values.steps);
@@ -1086,10 +1136,11 @@ async function handleText(text, { spoke = false } = {}) {
             }
         }
     } catch (e) {
-        thinking.remove();
+        stopThinking();
         bubble('حصلت مشكلة. جرّب تاني.', 'card err');
     }
     state.busy = false;
+    paintStarters();
 }
 
 $('#hangUp').onclick = () => stopCall();
@@ -1294,6 +1345,7 @@ setTimeout(checkBuild, 8000);
 
 paintSettings();
 paintPersona();
+paintStarters();
 paintVoice();
 finishKadoConnect();
 paintSpeech();
