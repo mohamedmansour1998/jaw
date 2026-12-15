@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=77';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=77';
-import { readSpreadsheet } from './sheet/index.js?v=77';
-import { buildXlsx } from './sheet/write.js?v=77';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=78';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=78';
+import { readSpreadsheet } from './sheet/index.js?v=78';
+import { buildXlsx } from './sheet/write.js?v=78';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1302,13 +1302,14 @@ async function handleText(text, { spoke = false } = {}) {
             const webNeeded = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bare(text));
             const deflectRe = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خارج تخصصي|مش تخصصي|خد بالك من نفسك، ولو تحب نحكي|مش هقول حاجة مش من كلامك)/;
             let outText = '';
+            let searchCtx = '';
             if (webNeeded) {
                 const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
-                if (w.ok) { outText = w.answer; state.lastSources = w.sources || []; }
+                if (w.ok) { searchCtx = w.answer; state.lastSources = w.sources || []; }
             }
-            if (!outText) {
-                try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
-            }
+            const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة بحث حديثة (استخدم أرقامها واسم المكان اللي فيها، ومتقولش إنك مش لاقي):\n' + searchCtx : '');
+            try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
+            if (!outText && searchCtx) outText = searchCtx;
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
             if (outText && /(المصادر لا تحدد|المصادر لا تذكر|المصادر مش محددة|لا تحدد إصدار|المصادر مذكرتش)/.test(outText)) {
                 const pick = await chatReply({ text: text + '\n\nدي نتيجة البحث:\n' + outText + '\n(اختار إجابة واحدة محددة من دول، قول اسمها صريح وبرّرها في جملتين. ممنوع تقول إن المصادر مش محددة أو إن مفيش ترشيح.)', history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000 }).catch(function () { return ''; });
