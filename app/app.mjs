@@ -856,6 +856,41 @@ async function handleText(text, { spoke = false } = {}) {
             no.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتسجلت.'; row.remove(); };
             row.append(ok, no);
             $('#log').appendChild(row);
+        } else if (res.intent === 'draft') {
+            const v = res.values;
+            const card = bubble(`مسودة رسالة${v.to ? ' لـ' + v.to : ''}:\n\n${v.text}\n\nمفيش حاجة هتطلع من التليفون غير لما تضغط «ابعت».`);
+            const row = document.createElement('div');
+            row.className = 'row';
+            const send = document.createElement('button');
+            send.className = 'act';
+            send.textContent = 'ابعت';
+            const copy = document.createElement('button');
+            copy.className = 'alt';
+            copy.textContent = 'انسخ';
+            const cancel = document.createElement('button');
+            cancel.className = 'alt';
+            cancel.textContent = 'ألغِ';
+            send.onclick = async () => {
+                try {
+                    if (navigator.share) {
+                        await navigator.share({ text: v.text });
+                        card.textContent = 'اتفتح اختيار التطبيق اللي هيتبعت منه.';
+                    } else {
+                        await navigator.clipboard.writeText(v.text);
+                        card.textContent = 'اتنسخت. الصقها في واتساب أو أي تطبيق.';
+                    }
+                    row.remove();
+                } catch (e) {
+                    if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة: ' + (e.message || e), true);
+                }
+            };
+            copy.onclick = async () => {
+                try { await navigator.clipboard.writeText(v.text); card.textContent = 'اتنسخت.'; row.remove(); }
+                catch { status('النسخ مش راضي يشتغل.', true); }
+            };
+            cancel.onclick = () => { card.textContent = 'تمام، مفيش حاجة اتبعتت.'; row.remove(); };
+            row.append(send, copy, cancel);
+            $('#log').appendChild(row);
         } else if (res.intent === 'remind') {
             const r = setReminder(res.values);
             const mins = res.values.minutes;

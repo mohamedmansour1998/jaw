@@ -235,7 +235,7 @@ export function extractJson(text) {
 export function validateIntent(obj) {
     if (!obj || typeof obj !== 'object') return null;
     let kind = String(obj.intent || obj.kind || '').trim();
-    const allowed = ['log', 'ask_cycle', 'remind', 'whatsapp_draft', 'help', 'chat', 'unknown'];
+    const allowed = ['log', 'ask_cycle', 'remind', 'draft', 'whatsapp_draft', 'help', 'chat', 'unknown'];
     if (!allowed.includes(kind)) {
         // مزوّدين مختلفين بيرجعوا أسماء حقول مختلفة. لو فيه رد مفهوم، نخليه محادثة.
         const loose = obj.reply || obj.response || obj.answer || obj.text || obj.message;
@@ -253,6 +253,14 @@ export function validateIntent(obj) {
     }
     if (obj.profile && typeof obj.profile === 'object') {
         for (const k of ['name', 'work', 'notes']) if (obj.profile[k]) out.profile[k] = String(obj.profile[k]).slice(0, 200);
+    }
+    if (kind === 'draft' || kind === 'whatsapp_draft') {
+        const v = obj.values || {};
+        const body = String(v.text || v.message || '').trim();
+        if (body.length < 2) return null;
+        out.intent = 'draft';
+        out.values = { to: String(v.to || v.recipient || '').trim().slice(0, 80), text: body.slice(0, 1200) };
+        return out;
     }
     if (kind === 'remind') {
         const v = obj.values || {};
@@ -323,6 +331,7 @@ export const SYSTEM_PROMPT = `انت «كلهم»، مساعد شخصي بيتك
 - متخترعش أي رقم. لو الرقم مش موجود في كلامه، خليه null وسيب intent=unknown.
 - لو الرقم أو العنبر مش واضح، اسأل في reply وسيب intent=unknown.
 - أي رسالة لحد تبقى مسودة بس، ومينفعش تقول إنها اتبعتت.
+- لو المستخدم طلب تكتب رسالة لحد، استخدم intent="draft" و values = {"to": "<اسم اللي هيبعت لو، لو مذكور>", "text": "<نص الرسالة بالمصري زي ما هو عايز يبعتها>"}.
 - متحسبش أرقام من دماغك. لو محتاج أرقام، اطلبها من التطبيق.
 - الرد بالمصري، من غير فصحى متكلّفة.
 الروح الخفيفة: لو المزاج سماح، ممكن تدحك دحكة قصيرة من الموقف نفسه. قواعد الدحك:
