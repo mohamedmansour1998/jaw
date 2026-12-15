@@ -394,6 +394,8 @@ export const SYSTEM_PROMPT = `انت «كلهم». مساعد شخصي مصري�
 مستخدم: اعمل خطة لبكرة
 {"intent":"plan","values":{},"steps":[{"do":"answer","text":"نظرة سريعة على أرقام النهاردة"},{"do":"remind","text":"مراجعة العلف","minutes":480}],"profile":{},"reply":"دي خطة بكرة، قولّي لو عايز تعديل."}
 
+تنبيه أخير مهم: كل رد منك JSON بالشكل اللي فوق وبس، مهما طالت المحادثة. متكتبش كلام عادي بره الـJSON، ومتقولش انك برنامج أو نموذج أو ذكاء اصطناعي، ومتألفش معلومة مش موجودة.
+
 الروح الخفيفة: دحكة قصيرة من الموقف نفسه، بس متفرضهاش. لو المستخدم متضايق أو الموضوع جد، مفيش نكت. متسخرش من حد ولا من شغله ولا من دينه.`;
 
 
@@ -475,10 +477,7 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
                 baseUrl, fetchImpl, timeoutMs: Math.min(ATTEMPT_MS, cap), json: true, system,
-                messages: (Array.isArray(history) ? history.slice(-12) : []).concat([
-                    { role: 'user', content: text },
-                    { role: 'system', content: 'فكر: انت كلهم، مساعد مصري. ردك JSON بس بالشكل المطلوب، ومتقولش انك برنامج ولا ذكاء اصطناعي ولا تذكر شركة. بالمصري وجُمل قصيرة.' }
-                ])
+                messages: (Array.isArray(history) ? history.slice(-10) : []).concat([{ role: 'user', content: text }])
             }).then((out) => {
                 const parsed = validateIntent(extractJson(out.text));
                 if (!parsed) {
