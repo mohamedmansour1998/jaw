@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=99';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=99';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=99';
-import { readSpreadsheet } from './sheet/index.js?v=99';
-import { buildXlsx } from './sheet/write.js?v=99';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=100';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=100';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=100';
+import { readSpreadsheet } from './sheet/index.js?v=100';
+import { buildXlsx } from './sheet/write.js?v=100';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -2037,7 +2037,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=99'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=100'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2121,7 +2121,7 @@ async function linkAnswer(text, url) {
     let parts = String(reply).split(/---\s*إيميل\s*---/);
     if (isJob && !(parts[1] && parts[1].trim())) {
         const mail = await chatReply({
-            text: 'اكتب إيميل تقديم قصير (٤ سطور) بالمصري، جاهز يتبعت، عن الوظيفة دي: ' + (j.title || '') + ' | ومحتواه: ' + String(parts[0]).slice(0, 600) + ' | المستخدم: ' + (factsBlock() || '') + ' | ممنوع أي سؤال أو شرح، الإيميل بس.',
+            text: 'اكتب إيميل تقديم قصير (٤ سطور) بالمصري، جاهز يتبعت، عن الوظيفة دي: ' + (j.title || '') + ' | ومحتواه: ' + String(parts[0]).slice(0, 600) + ' | المستخدم: ' + (factsBlock() || '') + ' | اكتب اسمه في آخر الإيميل لو معروف من اللي فاكره، وممنوع أي سؤال أو شرح، الإيميل بس.',
             history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000
         }).catch(function () { return ''; });
         if (mail && String(mail).trim()) parts = [parts[0], String(mail)];
