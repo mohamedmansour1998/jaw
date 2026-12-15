@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=24';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=24';
-import { readSpreadsheet } from './sheet/index.js?v=24';
-import { buildXlsx } from './sheet/write.js?v=24';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=25';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=25';
+import { readSpreadsheet } from './sheet/index.js?v=25';
+import { buildXlsx } from './sheet/write.js?v=25';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -619,11 +619,11 @@ function paintSpeech() {
     if (!mic || !note) return;
     mic.classList.toggle('busy', s.phase === 'downloading' || s.phase === 'preparing');
     if (s.phase === 'downloading') {
-        note.textContent = `بجهّز السمع في الخلفية… ${s.pct}% (${s.sizeMB} ميجا). اكتب أو اتكلم في أي وقت.`;
+        note.textContent = `بجهّز السمع في الخلفية… ${s.pct}% — اكتب أو اتكلم في أي وقت.`;
     } else if (s.phase === 'preparing') {
         note.textContent = 'بجهّز السمع في الخلفية…';
     } else if (s.phase === 'waiting-wifi') {
-        note.textContent = `السمع محتاج ينزّل ${s.sizeMB} ميجا. هستنى واي فاي — اضغط الميكروفون لو عايز تنزّله دلوقتي.`;
+        note.textContent = `السمع محتاج ينزّل ${Math.round(s.sizeMB)} ميجا. هستنى واي فاي — اضغط الميكروفون لو عايز تنزّله دلوقتي.`;
     } else if (s.phase === 'failed') {
         note.textContent = 'السمع مش راضي ينزّل. ممكن تكتب بدل ما تتكلم.';
     } else if (s.phase === 'ready') {
@@ -1341,7 +1341,23 @@ if (!state.persona.avatar) {
     c.font = 'bold 44px system-ui';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText((state.persona.name || 'كلهم').slice(0, 1), 48, 52);
+    // علامة التطبيق: دايرة كلام، مش حرف ممكن يتقرا غلط
+    c.fillStyle = '#ffffff';
+    c.beginPath();
+    c.moveTo(28, 30);
+    c.lineTo(68, 30);
+    c.quadraticCurveTo(74, 30, 74, 36);
+    c.lineTo(74, 58);
+    c.quadraticCurveTo(74, 64, 68, 64);
+    c.lineTo(44, 64);
+    c.lineTo(32, 74);
+    c.lineTo(33, 64);
+    c.lineTo(28, 64);
+    c.quadraticCurveTo(22, 64, 22, 58);
+    c.lineTo(22, 36);
+    c.quadraticCurveTo(22, 30, 28, 30);
+    c.closePath();
+    c.fill();
     state.persona = { ...state.persona, avatar: av.toDataURL('image/png') };
     store.set('persona', state.persona);
     paintPersona();
