@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=74';
-import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=74';
-import { readSpreadsheet } from './sheet/index.js?v=74';
-import { buildXlsx } from './sheet/write.js?v=74';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=75';
+import { understand, askWithSources, webAnswer, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=75';
+import { readSpreadsheet } from './sheet/index.js?v=75';
+import { buildXlsx } from './sheet/write.js?v=75';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1117,21 +1117,21 @@ function factGuard(userText, reply) {
     const said = (r.match(/\d+(?:[.,]\d+)?/g) || []).map((x) => x.replace(',', '.'));
     const farmContext = FARM_WORDS.test(u) || FARM_WORDS.test(r);
     if (farmContext && said.some((n) => !allowed.has(n))) {
-        return 'مش هقول رقم مش من كلامك. قولّي الرقم تاني وأنا أستخدمه زي ما هو.';
+        return 'blocked-number';
     }
     // الرد لو بيحكي عن العنبر أو الفراخ، الكلام ده لازم يبقى من كلامه أو من اللي التطبيق سجله
     const known = bare(u) + ' ' + bare(factsBlock());
     const fresh = (r.match(new RegExp(FARM_WORDS.source, 'g')) || []).find((w) => known.indexOf(w) < 0);
     if (fresh && !FARM_WORDS.test(u)) {
-        return 'مش هقول حاجة مش من كلامك. قولّي تاني وأنا أرد عليك.';
+        return 'blocked-fact';
     }
     // الرد اللي بيرمي بلوك الحقايق زي ما هو مش كلام، ده تسريب
     if (/(حاجات قالها عن نفسه|ارقام قالها في المحادثة|أرقام قالها في المحادثة|اللي اتسجل فعلا|اللي اتسجل فعلاً|مفيش تسجيلات في التطبيق)/.test(r)) {
-        return 'مش هقول حاجة مش من كلامك. قولّي تاني وأنا أرد عليك.';
+        return 'blocked-echo';
     }
     // الهزار مايبقاش على حساب أرقام شغله
     if (/(ضحك|نكتة|نكته|هزار|فرفش)/.test(u) && FARM_WORDS.test(r)) {
-        return 'مش هعمل هزار بأرقام شغلك. تحب أقولك حاجة تانية؟';
+        return 'blocked-joke';
     }
     if (/(فين|مكان|محل|مورد|مين يبيع|اسأل مين)/.test(u) && /(اسمه|محل|مخزن|شركة|المعدات|قريب من|شارع|سوق|منطقة|مول|عنوان|فرع)/.test(r)) {
         return 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
@@ -1383,8 +1383,9 @@ async function handleText(text, { spoke = false } = {}) {
             // الخطة كمان: مفيش رقم ولا معلومة عن الشغل مش من كلامه
             const steps = (res.values && res.values.steps) || [];
             const stepText = steps.map((x) => (typeof x === 'string' ? x : (x && (x.text || x.title)) || '')).join(' | ');
-            if (factGuard(text, stepText)) bubble('مش هعمل خطة فيها حاجة مش من كلامك. قولّي الأرقام أو الخطوات اللي انت عايزها وأنا أرتبها.');
-            else await runPlan(steps);
+            const cleanSteps = steps.filter((x) => { const one = (typeof x === 'string' ? x : (x && (x.text || x.title)) || ''); return !factGuard(text, one); });
+            if (cleanSteps.length) await runPlan(cleanSteps);
+            else bubble('الخطة من غير أرقام من عندي: قولّي إيه اللي عايز تعمله وأنا أرتبه.');
         } else if (res.intent === 'draft') {
             if (!showDraftCard(res.values)) {
                 state.busy = false;
@@ -1439,10 +1440,19 @@ async function handleText(text, { spoke = false } = {}) {
                 const parts = String(outText).split(/(?<=[.!؟])\s+/).filter(Boolean);
                 const kept = parts.filter((one) => !factGuard(text, one));
                 if (kept.length) outText = kept.join(' ').trim();
-                else if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)) outText = 'مش هحط في الخطة حاجة مش من كلامك. قولّي انت عايز تعمل إيه بكرة وأنا أرتبه.';
+                else if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(text)) {
+                    const retryP = await understand({ ...askOpts, text: text + '\n(اكتب الخطة من كلامه بس، من غير أي رقم أو اسم مش موجود.)' });
+                    const rp = retryP && (retryP.reply || (retryP.values && retryP.values.text));
+                    outText = (rp && !factGuard(text, String(rp))) ? String(rp) : 'الخطة من غير أرقام من عندي: قولّي إيه اللي عايز تعمله وأنا أرتبه.';
+                }
                 else if (/(فين|مكان|محل|مورد|مين يبيع)/.test(text)) outText = 'معنديش مكان مضمون أقولك عليه. أقدر أدور على النت لو تحب، أو تقولي انت عارف فين وأنا أساعدك في الباقي.';
-                else if (!/(الرقم|كام|قد ايه|قد إيه)/.test(text)) outText = 'تمام يا صاحبي. خد بالك من نفسك، ولو تحب نحكي في حاجة تانية أنا معاك.';
-                else outText = blocked;
+                else {
+                    // مفيش سطر جاهز: نسأل الموديل تاني من غير أي رقم
+                    const retry = await understand({ ...askOpts, text: text + '\n(جاوب على السؤال ده نفسه من غير أي رقم مش من كلامه.)' });
+                    const rt = retry && (retry.reply || (retry.values && retry.values.text));
+                    const rtOk = rt && !factGuard(text, String(rt));
+                    outText = rtOk ? String(rt) : 'مش هقول رقم مش متأكد منه. لو الرقم عندك قولهولي وأنا أشتغل عليه.';
+                }
             }
             // ممنوع يوعد بحاجة حصلت: مفيش كتابة قبل التأكيد
             // النافق لما يزيد مش «تحسن»: لو الموديل قال العكس، الجملة بتتصحح
