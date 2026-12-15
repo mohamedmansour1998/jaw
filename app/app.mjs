@@ -1,8 +1,8 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=10';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=10';
-import { readSpreadsheet } from './sheet/index.js?v=10';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=11';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=11';
+import { readSpreadsheet } from './sheet/index.js?v=11';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -345,7 +345,7 @@ async function answerForCall(text) {
         safetyId: state.deviceId,
         context: cycleText(),
         memories: state.memories,
-        timeoutMs: 12000
+        timeoutMs: 16000
     });
     if (res.memories && res.memories.length) addMemories(res.memories);
     if (res.intent === 'remind') {
@@ -917,7 +917,7 @@ async function handleText(text, { spoke = false } = {}) {
             safetyId: state.deviceId,
             context: cycleText(),
             memories: state.memories,
-            timeoutMs: 12000
+            timeoutMs: 16000
         });
         thinking.remove();
         if (res.profile && Object.keys(res.profile).length) {

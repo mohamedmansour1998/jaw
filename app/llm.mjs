@@ -410,7 +410,7 @@ export async function understand({ text, apiKey, provider = 'keyless', model, ba
                 provider: prov,
                 apiKey: prov === provider ? apiKey : null,
                 model: prov === provider ? model : null,
-                baseUrl, fetchImpl, timeoutMs: Math.min(remaining, 9000), json: true, system,
+                baseUrl, fetchImpl, timeoutMs: Math.min(remaining, 12000), json: true, system,
                 messages: [{ role: 'user', content: text }]
             });
             const parsed = validateIntent(extractJson(out.text));
