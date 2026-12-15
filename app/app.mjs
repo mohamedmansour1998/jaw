@@ -1,9 +1,9 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=23';
-import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=23';
-import { readSpreadsheet } from './sheet/index.js?v=23';
-import { buildXlsx } from './sheet/write.js?v=23';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=24';
+import { understand, askWithSources, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=24';
+import { readSpreadsheet } from './sheet/index.js?v=24';
+import { buildXlsx } from './sheet/write.js?v=24';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -781,7 +781,24 @@ async function runPlan(steps) {
                     sourcesBlock(g.sources || []);
                     rows[i].textContent = 'خلص';
                 } else if (s.do === 'draft') {
-                    const card = bubble(`مسودة رسالة:\n\n${s.text}\n\nمفيش حاجة هتطلع غير لما تضغط «ابعت».`);
+                    // المسودة بتتكتب فعلاً من الموديل، مش بنعيد نفس الجملة اللي المستخدم قالها
+                    rows[i].textContent = 'بكتب…';
+                    let body = s.text;
+                    try {
+                        const d = await understand({
+                            text: s.text,
+                            provider: state.settings.provider,
+                            model: state.settings.model || PROVIDERS[state.settings.provider].defaultModel,
+                            apiKey: state.settings.key,
+                            baseUrl: state.settings.baseUrl,
+                            safetyId: state.deviceId,
+                            memories: state.memories,
+                            timeoutMs: 14000
+                        });
+                        const got = (d.values && d.values.text) || d.reply || '';
+                        if (got && got.trim().length > 4) body = got.trim();
+                    } catch {}
+                    const card = bubble(`مسودة رسالة:\n\n${body}\n\nمفيش حاجة هتطلع غير لما تضغط «ابعت».`);
                     const r2 = document.createElement('div');
                     r2.className = 'row';
                     const sendB = document.createElement('button');
@@ -789,8 +806,8 @@ async function runPlan(steps) {
                     sendB.textContent = 'ابعت';
                     sendB.onclick = async () => {
                         try {
-                            if (navigator.share) await navigator.share({ text: s.text });
-                            else await navigator.clipboard.writeText(s.text);
+                            if (navigator.share) await navigator.share({ text: body });
+                            else await navigator.clipboard.writeText(body);
                             card.textContent = 'اتفتح اختيار التطبيق اللي هيتبعت منه.';
                             r2.remove();
                         } catch (e) { if (e && e.name !== 'AbortError') status('مقدرتش أفتح المشاركة.', true); }
