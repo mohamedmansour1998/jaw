@@ -234,9 +234,16 @@ export function extractJson(text) {
 // الشكل اللي بنطلبه من الموديل، والتحقق منه. أي حاجة برّه الشكل = احتياطي محلي.
 export function validateIntent(obj) {
     if (!obj || typeof obj !== 'object') return null;
-    const kind = String(obj.intent || obj.kind || '').trim();
+    let kind = String(obj.intent || obj.kind || '').trim();
     const allowed = ['log', 'ask_cycle', 'remind', 'whatsapp_draft', 'help', 'chat', 'unknown'];
-    if (!allowed.includes(kind)) return null;
+    if (!allowed.includes(kind)) {
+        // مزوّدين مختلفين بيرجعوا أسماء حقول مختلفة. لو فيه رد مفهوم، نخليه محادثة.
+        const loose = obj.reply || obj.response || obj.answer || obj.text || obj.message;
+        if (typeof loose === 'string' && loose.trim().length > 1) {
+            return { intent: 'chat', reply: loose.trim().slice(0, 1500), values: {}, profile: {}, memories: [] };
+        }
+        return null;
+    }
     const out = { intent: kind, reply: String(obj.reply || '').slice(0, 1500), values: {}, profile: {}, memories: [] };
     if (Array.isArray(obj.memories)) {
         out.memories = obj.memories
