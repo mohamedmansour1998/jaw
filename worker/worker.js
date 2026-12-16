@@ -137,7 +137,23 @@ export default {
     const savedCode = await kvGet(env, 'code');
     if (!savedCode) return out({ error: 'setup_needed', message: 'التطبيق محتاج يتقفل بكود أول مرة' }, 428, origin);
     const givenCode = req.headers.get('x-kolahm-code') || '';
-    if (!givenCode || (await sha256hex(givenCode)) !== savedCode) return out({ error: 'locked', message: 'التطبيق مقفول' }, 401, origin);
+    let codeOk = false;
+    if (givenCode) {
+      const gh = await sha256hex(givenCode);
+      if (gh === savedCode) codeOk = true;
+      else {
+        // أكواد مؤقتة للتجربة، بتتكتب في مفتاح لوحده وبتمسح لوحدها — كود صاحبه عمره ما بيتلمس
+        try {
+          const tc = await kvGet(env, 'tempcodes');
+          if (tc) {
+            const now = Date.now();
+            const list = JSON.parse(tc);
+            if (Array.isArray(list)) for (const it of list) if (it && it.h === gh && (!it.exp || it.exp > now)) codeOk = true;
+          }
+        } catch (e) {}
+      }
+    }
+    if (!codeOk) return out({ error: 'locked', message: 'التطبيق مقفول' }, 401, origin);
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
       if (!(env && env.GROQ_API_KEY)) return out({ error: 'no_key' }, 500, origin);
