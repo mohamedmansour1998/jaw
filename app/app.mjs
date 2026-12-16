@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=102';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=102';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=102';
-import { readSpreadsheet } from './sheet/index.js?v=102';
-import { buildXlsx } from './sheet/write.js?v=102';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=103';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=103';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=103';
+import { readSpreadsheet } from './sheet/index.js?v=103';
+import { buildXlsx } from './sheet/write.js?v=103';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1275,10 +1275,10 @@ function ownerGate() {
     row.style.gap = '8px';
     row.style.flexWrap = 'wrap';
     const yes = document.createElement('button');
-    yes.className = 'btn';
+    yes.className = 'act';
     yes.textContent = 'أنا محمد';
     const no = document.createElement('button');
-    no.className = 'btn';
+    no.className = 'alt';
     no.textContent = 'أنا حد تاني';
     yes.onclick = function () {
         store.set('ownerAsked', true);
@@ -2083,7 +2083,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=102'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=103'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
