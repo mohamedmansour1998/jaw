@@ -638,6 +638,30 @@ export default {
         if (Date.now() - t0 > 12000) break;
       }
     }
+    // 1.5) OpenRouter: موديلات مجانية قوية لما المفتاح موجود
+    if (env && env.OPENROUTER_API_KEY) {
+      for (const om of ['google/gemma-4-31b-it:free', 'z-ai/glm-5.3:free']) {
+        const t = Date.now();
+        try {
+          const orr = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + env.OPENROUTER_API_KEY, 'HTTP-Referer': 'https://mohamedmansour1998.github.io', 'X-Title': 'kolahm' },
+            body: JSON.stringify({ model: om, messages: messages, max_tokens: 700, temperature: 0.4 }),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (orr.ok) {
+            const oj = await orr.json();
+            const ot = oj && oj.choices && oj.choices[0] && oj.choices[0].message && oj.choices[0].message.content;
+            if (ot && String(ot).trim()) return out({ choices: [{ message: { role: 'assistant', content: String(ot).trim() } }], model: 'openrouter:' + om, ms: Date.now() - t0, diag: diag }, 200, origin);
+            diag.push({ m: om, e: 'empty', ms: Date.now() - t });
+          } else {
+            diag.push({ m: om, s: orr.status, ms: Date.now() - t });
+            if (orr.status === 401 || orr.status === 403) break;
+          }
+        } catch (e) { diag.push({ m: om, e: 'timeout', ms: Date.now() - t }); }
+        if (Date.now() - t0 > 14000) break;
+      }
+    }
     // 2) Groq: موديل ورا موديل، وكل واحد ليه حصة يومية لوحده على الحساب المجاني
     if (env && env.GROQ_API_KEY) {
       for (const gm of GROQ_MODELS) {
