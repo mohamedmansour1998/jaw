@@ -73,7 +73,8 @@ function drawFace(now) {
 
     // بوز: بيوسع ويضيق مع الكلام
     face.speakPhase += face.speak > 0.02 ? 0.34 : 0.05;
-    const mouthOpen = Math.max(0, Math.sin(face.speakPhase) * 0.5 + 0.5) * face.speak;
+    const wave = Math.sin(face.speakPhase) * 0.5 + 0.5;
+    const mouthOpen = face.speak * (0.35 + 0.65 * wave);
     const mw = R * (0.30 + 0.05 * mouthOpen);
     const mh = R * (0.035 + 0.17 * mouthOpen);
     const my = cy + R * 0.36;
