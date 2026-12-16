@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#075e54">
+<title>كلهم — وش</title>
+<style>
+  :root { --bg:#075e54; --bg2:#0b6b60; --acc:#25d366; --ink:#eafaf3; --dim:#bfe3d8; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; overflow:hidden; background: radial-gradient(120% 90% at 50% 0%, #0d7a6c 0%, var(--bg) 55%, #043c35 100%); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  #wrap { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:space-between; padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 14px); }
+  #stage { flex:1; width:100%; display:flex; align-items:center; justify-content:center; position:relative; }
+  #face { width:min(86vw, 78vh); height:min(86vw, 78vh); display:block; }
+  #cam { position:absolute; top:4px; left:4px; width:74px; height:96px; border-radius:14px; object-fit:cover; display:none; border:2px solid rgba(255,255,255,.25); }
+  #hint { position:absolute; bottom:2px; width:100%; text-align:center; font-size:15px; color:var(--dim); min-height:22px; }
+  #row { width:100%; display:flex; align-items:center; justify-content:center; gap:26px; }
+  .btn { border:0; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#04352f; font-size:30px; }
+  #talk { width:104px; height:104px; background: var(--acc); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  #talk.on { background:#ff5a5a; }
+  #snap { width:74px; height:74px; background: rgba(255,255,255,.16); color:#eafaf3; font-size:26px; }
+  #back { width:52px; height:52px; background: rgba(255,255,255,.12); color:#eafaf3; font-size:20px; }
+  #rec { position:absolute; top:8px; right:10px; width:12px; height:12px; border-radius:50%; background:#ff5a5a; opacity:0; transition:opacity .2s; }
+  #rec.on { opacity:1; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="face" width="720" height="720"></canvas>
+    <img id="cam" alt="">
+    <div id="rec"></div>
+    <div id="hint"></div>
+  </div>
+  <div id="row">
+    <button class="btn" id="back" aria-label="رجوع">↩</button>
+    <button class="btn" id="talk" aria-label="اتكلم">🎙</button>
+    <button class="btn" id="snap" aria-label="صوّر">📷</button>
+  </div>
+</div>
+<script type="module" src="./face.mjs?v=107"></script>
+</body>
+</html>

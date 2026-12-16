@@ -687,6 +687,13 @@ export default {
       const gContents = messages.filter(function (m) { return m.role !== 'system'; }).map(function (m) {
         return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] };
       });
+      // صور: صورة واحدة بتيجي مع السؤال، وبتتبعت لجيميني كـ inline_data
+      if (body && Array.isArray(body.images) && body.images.length && gContents.length) {
+        const lastParts = gContents[gContents.length - 1].parts;
+        for (const im of body.images.slice(0, 2)) {
+          if (im && im.data && im.mime) lastParts.push({ inline_data: { mime_type: im.mime, data: im.data } });
+        }
+      }
       for (const gm of gModels) {
         const t = Date.now();
         try {

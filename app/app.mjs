@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=106';
-import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=106';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=106';
-import { readSpreadsheet } from './sheet/index.js?v=106';
-import { buildXlsx } from './sheet/write.js?v=106';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=107';
+import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=107';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=107';
+import { readSpreadsheet } from './sheet/index.js?v=107';
+import { buildXlsx } from './sheet/write.js?v=107';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -2132,7 +2132,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=106'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=107'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2352,6 +2352,7 @@ function connectMsg(msg) {
     status(msg || '');
 }
 function openSettings() { paintSettings(); paintVoice(); paintVoicePicker(); paintMemories(); $('#settings').hidden = false; }
+$('#faceBtn').onclick = () => { location.href = './face.html'; };
 $('#whoBtn').onclick = openSettings;
 $('#menuBtn').onclick = openSettings;
 $('#close').onclick = () => { $('#settings').hidden = true; };
