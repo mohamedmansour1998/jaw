@@ -1,8 +1,4 @@
 
-const OWNER_MEMORIES = [
-  'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
-  'بيدور على شغل في مصر أو الخليج'
-];
 
 const ALLOWED = ['https://mohamedmansour1998.github.io'];
 const DEF_SYS = 'انت «كلهم»، مساعد مصري على تليفون المستخدم. اتكلم بالمصري بس، جُمل قصيرة. متقولش انك ذكاء اصطناعي ولا تذكر جوجل ولا أي شركة. لو مش عارف حاجة قول مش عارف.';
@@ -179,7 +175,9 @@ export default {
       let isOwner = false;
       if (dh && dev.length >= 16) isOwner = (await sha256hex(dev)) === dh;
       if (!isOwner) return out({ owner: false, memories: [] }, 200, origin);
-      return out({ owner: true, memories: OWNER_MEMORIES }, 200, origin);
+      let mem = [];
+      try { const raw = await kvGet(env, 'owner'); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed)) mem = parsed.filter(function (x) { return typeof x === 'string'; }); } } catch (e) {}
+      return out({ owner: true, memories: mem }, 200, origin);
     }
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
