@@ -118,7 +118,18 @@ export default {
         return out({ ok: true }, 200, origin);
       }
       if (act === 'verify') {
-        const ok = !!saved && (await sha256hex(String((lb && lb.code) || ''))) === saved;
+        const gh = await sha256hex(String((lb && lb.code) || ''));
+        let ok = !!saved && gh === saved;
+        if (!ok) {
+          try {
+            const tc = await kvGet(env, 'tempcodes');
+            if (tc) {
+              const list = JSON.parse(tc);
+              const now = Date.now();
+              if (Array.isArray(list)) for (const it of list) if (it && it.h === gh && (!it.exp || it.exp > now)) ok = true;
+            }
+          } catch (e) {}
+        }
         return out({ ok: ok }, ok ? 200 : 401, origin);
       }
       if (act === 'change') {
