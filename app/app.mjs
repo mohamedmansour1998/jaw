@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=107';
-import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=107';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=107';
-import { readSpreadsheet } from './sheet/index.js?v=107';
-import { buildXlsx } from './sheet/write.js?v=107';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=108';
+import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=108';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=108';
+import { readSpreadsheet } from './sheet/index.js?v=108';
+import { buildXlsx } from './sheet/write.js?v=108';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -69,7 +69,7 @@ async function lockBoot() {
         const local = store.get('lockCode', '');
         if (local) {
             const v = await lockApi('verify', { code: local }).catch(function () { return {}; });
-            if (v && v.ok) { lockShow(false); ownerGate(); return; }
+            if (v && v.ok) { lockShow(false); loadOwnerProfile(); return; }
             store.set('lockCode', '');
         }
         lockMode = 'unlock';
@@ -79,7 +79,7 @@ async function lockBoot() {
     }
     // السيرفر مش راضي يرد: منقفلش قدامه بالكامل، بس بنقوله
     lockShow(false);
-    ownerGate();
+    loadOwnerProfile();
 }
 async function lockSubmit() {
     const a = String($('#lockCode').value || '').trim();
@@ -89,7 +89,7 @@ async function lockSubmit() {
         const b = String($('#lockCode2').value || '').trim();
         if (a !== b) { lockError('الكودين مش زي بعض.'); return; }
         const r = await lockApi('setup', { code: a });
-        if (r.ok) { store.set('lockCode', a); lockShow(false); ownerGate(); return; }
+        if (r.ok) { store.set('lockCode', a); lockShow(false); loadOwnerProfile(); return; }
         if (r.error === 'exists') { lockMode = 'unlock'; lockSetupMode(false); lockError('فيه كود متسجل بالفعل. اكتبه.'); return; }
         lockError('مش عارف أحفظ الكود دلوقتي. جرّب تاني.');
         return;
@@ -103,7 +103,7 @@ async function lockSubmit() {
         return;
     }
     const v = await lockApi('verify', { code: a });
-    if (v.ok) { store.set('lockCode', a); lockShow(false); ownerGate(); return; }
+    if (v.ok) { store.set('lockCode', a); lockShow(false); loadOwnerProfile(); return; }
     lockError('الكود مش صح.');
 }
 async function lockForgot() {
@@ -1293,60 +1293,29 @@ function downloadSheetCsv() {
 
 // ---------- الذكريات: بتفضل بعد ما يقفل التطبيق، وبيشوفها ويمسحها ----------
 // الأساس اللي بيفضل: خبرته وشروطه في الشغل — مرة واحدة، وبيظهر في الإعدادات وبيتقدر يتمسح
-function seedBaseFacts() {
-    if (store.get('seeded', false)) return;
-    if (!store.get('owner', false)) return;
-    const base = [
-        'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
-        'بيدور على شغل في مصر أو الخليج'
-    ];
-    for (const line of base) if (!state.memories.includes(line)) state.memories.push(line);
-    store.set('memories', state.memories);
+// ذاكرته الخاصة بتيجي من السيرفر بعد ما يتأكد إن الجهاز ده هو جهاز صاحبه.
+// مفيش أي معلومة شخصية عنه مكتوبة في الملفات العمومية دي.
+const OWNER_LINE_RE = /^(اسمه |مهندس دواجن|أدار مزارع|وحالياً بيدير|شروطه في الشغل|بيدور على شغل)/;
+async function loadOwnerProfile() {
+    if (store.get('ownerAsked', false)) return;
+    let res = null;
+    try {
+        const r = await fetch(WORKER_BASE + '/profile', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ device: lockDevice() })
+        });
+        if (r.ok) res = await r.json();
+    } catch (e) {}
+    const list = res && res.owner && Array.isArray(res.memories) ? res.memories : [];
+    store.set('ownerAsked', true);
+    store.set('owner', !!(res && res.owner));
     store.set('seeded', true);
-    paintMemories();
-}
-function fixSeededFacts() {
-    if (i < 0) return;
-    state.memories.splice(i, 1,
-        'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
+    if (!list.length) return;
+    state.memories = (state.memories || []).filter(function (m) { return !OWNER_LINE_RE.test(String(m)); });
+    for (const line of list) if (!state.memories.includes(line)) state.memories.push(line);
     store.set('memories', state.memories);
     try { paintMemories(); } catch (e) {}
-}
-function ownerGate() {
-    if (store.get('ownerAsked', false)) return;
-    const d = document.createElement('div');
-    d.className = 'card';
-    const q = document.createElement('div');
-    q.textContent = 'قبل ما نبدأ: الذاكرة على الجهاز ده لوحده. انت مين؟';
-    q.style.marginBottom = '10px';
-    const row = document.createElement('div');
-    row.style.display = 'flex';
-    row.style.gap = '8px';
-    row.style.flexWrap = 'wrap';
-    const yes = document.createElement('button');
-    yes.className = 'act';
-    yes.textContent = 'أنا محمد';
-    const no = document.createElement('button');
-    no.className = 'alt';
-    no.textContent = 'أنا حد تاني';
-    yes.onclick = function () {
-        store.set('ownerAsked', true);
-        store.set('owner', true);
-        d.remove();
-        seedBaseFacts();
-        bubble('تمام. اللي أعرفه عنك محفوظ، وأي رقم جديد هجيبه منك أنت.', 'card');
-    };
-    no.onclick = function () {
-        store.set('ownerAsked', true);
-        store.set('owner', false);
-        store.set('seeded', true);
-        d.remove();
-        bubble('أهلا. ذاكرتي على الجهاز ده فاضية، قولي اسمك وبتشتغل في ايه وأنا هحفظهم.', 'card');
-    };
-    row.append(yes, no);
-    d.append(q, row);
-    $('#log').appendChild(d);
-    $('#log').scrollTop = $('#log').scrollHeight;
 }
 function addMemories(list) {
     if (!Array.isArray(list) || !list.length) return 0;
@@ -2081,7 +2050,7 @@ $('#lockForgot').onclick = lockForgot;
 $('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 $('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 lockBoot();
-setTimeout(function () { fixSeededFacts(); if (store.get('owner', false)) seedBaseFacts(); store.set('seen', true); }, 1200);
+setTimeout(function () { loadOwnerProfile(); store.set('seen', true); }, 1200);
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -2132,7 +2101,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=107'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=108'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2208,6 +2177,7 @@ async function linkAnswer(text, url) {
     j = Object.assign({}, j || {}, { text: pageText });
     const isJob = /(وظيف|شغل|job|career|hiring|توظيف|apply|vacanc|مطلوب)/i.test((j.text || '').slice(0, 4000) + ' ' + url + ' ' + text);
     const ask = isJob
+        ? 'المستخدم بعتلك لينك وظيفة ومحتاج قرار يخصه هو. اللي فاكره عنه:\n' + (factsBlock() || 'مفيش') + '\n\n' + (fromSearch ? 'دي نتيجة بحث عن اللينك (الصفحة نفسها مش مسموح تفتح):\n' : 'نص الصفحة:\n') + pageText + '\n\nاكتب بالمصري: أول جملة حكم صريح «ينفعه ولا لأ» وسببها من خبرته هو بالاسم (سنينه في أمهات هبرد، المزرعة اللي بيديرها، شغله الحالي)، وبعدها قارن الوظيفة بشروطه اللي فوق (السكن، والمرتب، ومكان الشغل — زي ما هما مكتوبين في اللي فاكره عنه) وقول هو ناقص إيه بالظبط. بعدين ٣ نقط بأهم اللي مطلوب. بعدين سطر فيه ---إيميل--- وبعده إيميل تقديم ٤ سطور يبدأ بأول حاجة فيه تناسب خبرته هو، وبعده سطر واحد عن شروطه. ممنوع «محتاج تفاصيل أكتر» وممنوع أي سؤال.'
         : 'لخص الصفحة دي بالمصري في ٥ نقط قصيرة، ولو فيها أرقام أو أسعار اذكرها زي ما هي:\n' + j.text;
     let reply = '';
     try { reply = await chatReply({ text: ask, history: [], memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 25000 }); } catch (e) { reply = ''; }

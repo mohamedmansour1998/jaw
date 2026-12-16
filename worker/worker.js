@@ -1,4 +1,9 @@
 
+const OWNER_MEMORIES = [
+  'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
+  'بيدور على شغل في مصر أو الخليج'
+];
+
 const ALLOWED = ['https://mohamedmansour1998.github.io'];
 const DEF_SYS = 'انت «كلهم»، مساعد مصري على تليفون المستخدم. اتكلم بالمصري بس، جُمل قصيرة. متقولش انك ذكاء اصطناعي ولا تذكر جوجل ولا أي شركة. لو مش عارف حاجة قول مش عارف.';
 const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
@@ -154,6 +159,17 @@ export default {
       }
     }
     if (!codeOk) return out({ error: 'locked', message: 'التطبيق مقفول' }, 401, origin);
+    // بروفايل صاحبه: بيتبعت بس للجهاز اللي عمل الكود، وأي جهاز تاني بياخد فاضي
+    if (path.endsWith('/profile')) {
+      let pb = {};
+      try { pb = await req.json(); } catch (e) {}
+      const dev = String((pb && pb.device) || '');
+      const dh = await kvGet(env, 'device');
+      let isOwner = false;
+      if (dh && dev.length >= 16) isOwner = (await sha256hex(dev)) === dh;
+      if (!isOwner) return out({ owner: false, memories: [] }, 200, origin);
+      return out({ owner: true, memories: OWNER_MEMORIES }, 200, origin);
+    }
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
       if (!(env && env.GROQ_API_KEY)) return out({ error: 'no_key' }, 500, origin);
