@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=105';
-import { understand, askWithSources, webAnswer, chatReply, callReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=105';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=105';
-import { readSpreadsheet } from './sheet/index.js?v=105';
-import { buildXlsx } from './sheet/write.js?v=105';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=106';
+import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=106';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=106';
+import { readSpreadsheet } from './sheet/index.js?v=106';
+import { buildXlsx } from './sheet/write.js?v=106';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -163,7 +163,8 @@ function pickVoice() {
     }
     const ar = voices.filter((v) => /^ar/i.test(v.lang || ''));
     // العربي المصري الأول، وبعده أي عربي، وبعده أول صوت متاح
-    arVoice = ar.find((v) => /ar-EG|ar_EG/i.test(v.lang)) || ar.find((v) => /ar-SA|ar_SA/i.test(v.lang)) || ar[0] || voices[0] || null;
+    const eg = ar.filter((v) => /ar[-_]EG/i.test(v.lang || ''));
+    arVoice = eg[0] || ar[0] || voices[0] || null;
     return arVoice;
 }
 // اسم الصوت بيظهر بالعربي: اللهجة على الجهاز، من غير كود لغة ولا اسم إنجليزي
@@ -186,7 +187,8 @@ function paintVoicePicker() {
     auto.value = '';
     auto.textContent = ar.length ? 'تلقائي (أحسن عربي على الجهاز)' : 'تلقائي';
     sel.appendChild(auto);
-    const list = ar.length ? ar : voices;
+    const sorted = ar.slice().sort(function (a, b) { return (/ar[-_]EG/i.test(a.lang || '') ? 0 : 1) - (/ar[-_]EG/i.test(b.lang || '') ? 0 : 1); });
+    const list = ar.length ? sorted : voices;
     const seen = new Map();
     for (const v of list) {
         const o = document.createElement('option');
@@ -215,12 +217,12 @@ function speakable(text) {
         .trim()
         .slice(0, 600);
 }
-function speak(text, { onend = null } = {}) {
+function speak(text, { onend = null, append = false } = {}) {
     if (!state.voice || typeof speechSynthesis === 'undefined') { if (onend) onend(); return; }
     const clean = speakable(text);
-    if (!clean) return;
+    if (!clean) { if (onend) onend(); return; }
     try {
-        speechSynthesis.cancel();
+        if (!append) speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(clean);
         const v = arVoice || pickVoice();
         if (v) u.voice = v;
@@ -569,10 +571,26 @@ async function runCallTurn(pcm) {
         const said = (r.text || '').trim();
         if (!said) { call.busy = false; callState('بسمعك…'); return; }
         bubble(said, 'card me');
-        const answer = await answerForCall(said);
         callState('برد…');
-        call.speaking = true;
-        speak(answer, { onend: () => { call.speaking = false; callState('بسمعك…'); } });
+        let open = 0;
+        let said0 = false;
+        const say = (s) => {
+            if (!s) return;
+            open++;
+            const appending = said0;
+            if (!said0) { said0 = true; call.speaking = true; callState('برد…'); }
+            speak(s, { append: appending, onend: () => { open--; if (open <= 0) { call.speaking = false; callState('بسمعك…'); } } });
+        };
+        const streamed = await callReplyStream({
+            text: said,
+            memories: state.memories,
+            onSentence: say
+        }).catch(function () { return ''; });
+        if (!streamed) {
+            const answer = await answerForCall(said);
+            if (!said0) { call.speaking = true; callState('برد…'); }
+            say(answer);
+        }
     } catch (e) {
         callState('حصلت مشكلة، جرّب تاني');
     }
@@ -2114,7 +2132,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=105'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=106'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';

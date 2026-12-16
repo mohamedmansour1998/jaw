@@ -505,6 +505,60 @@ export async function callReply({ text, memories = [], baseUrl, fetchImpl = glob
     return String((out && out.text) || '').trim();
 }
 
+// نفس مسار المكالمة بس بالبثّ: أول جملة تتكلم أول ما توصل
+export async function callReplyStream({ text, memories = [], onSentence, fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+    const extra = [];
+    if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-6).join(' | '));
+    const system = CALL_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
+    const ctrl = new AbortController();
+    const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
+    let full = '';
+    let pending = '';
+    try {
+        const res = await fetchImpl('https://kolahm.mohamed18mansour1998.workers.dev/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ stream: true, messages: [{ role: 'system', content: system }, { role: 'user', content: String(text || '') }] }),
+            signal: ctrl.signal
+        });
+        if (!res || !res.ok || !res.body) return '';
+        const rd = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        for (;;) {
+            const ch = await rd.read();
+            if (ch.done) break;
+            buf += dec.decode(ch.value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, nl).trim();
+                buf = buf.slice(nl + 1);
+                if (line.indexOf('data:') !== 0) continue;
+                const raw = line.slice(5).trim();
+                if (!raw || raw === '[DONE]') continue;
+                try {
+                    const j = JSON.parse(raw);
+                    if (j && j.d) {
+                        full += j.d;
+                        pending += j.d;
+                        const m = pending.match(/^([\s\S]*?[.؟!…\n])\s*/);
+                        if (m) {
+                            pending = pending.slice(m[0].length);
+                            if (onSentence && m[1].trim()) onSentence(m[1].trim());
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+        if (pending.trim() && onSentence) onSentence(pending.trim());
+        return full.trim();
+    } catch (e) {
+        return '';
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export async function chatReply({ text, history = [], memories = [], facts = '', baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
     const extra = [];
     if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));
