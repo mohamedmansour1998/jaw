@@ -669,7 +669,16 @@ export default {
             const oj = await orr.json();
             const ot = oj && oj.choices && oj.choices[0] && oj.choices[0].message && oj.choices[0].message.content;
             if (ot && String(ot).trim()) {
-              const clean = String(ot).replace(/\*\*/g, '').replace(/^#{1,6}\s*/gm, '').replace(/__/g, '').trim();
+              const clean = String(ot)
+                .replace(/\$\$[\s\S]*?\$/g, ' ')
+                .replace(/\$[^$]*\$/g, ' ')
+                .replace(/\\[a-zA-Z]+\{([^{}]*)\}/g, '$1')
+                .replace(/\\[a-zA-Z]+/g, ' ')
+                .replace(/\*\*/g, '')
+                .replace(/^#{1,6}\s*/gm, '')
+                .replace(/__/g, '')
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
               return out({ choices: [{ message: { role: 'assistant', content: clean } }], model: 'openrouter:' + om, ms: Date.now() - t0, diag: diag }, 200, origin);
             }
             diag.push({ m: om, e: 'empty', ms: Date.now() - t });
