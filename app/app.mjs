@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=109';
-import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=109';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=109';
-import { readSpreadsheet } from './sheet/index.js?v=109';
-import { buildXlsx } from './sheet/write.js?v=109';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=110';
+import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=110';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=110';
+import { readSpreadsheet } from './sheet/index.js?v=110';
+import { buildXlsx } from './sheet/write.js?v=110';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1315,6 +1315,7 @@ async function loadOwnerProfile() {
     for (const line of list) if (!state.memories.includes(line)) state.memories.push(line);
     store.set('memories', state.memories);
     try { paintMemories(); } catch (e) {}
+    try { paintPersona(); } catch (e) {}
 }
 function addMemories(list) {
     if (!Array.isArray(list) || !list.length) return 0;
@@ -2100,7 +2101,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=109'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=110'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';

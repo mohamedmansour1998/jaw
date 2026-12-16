@@ -178,10 +178,7 @@ export default {
       const dh = await kvGet(env, 'device');
       let isOwner = false;
       if (dh && dev.length >= 16) isOwner = (await sha256hex(dev)) === dh;
-      if (!isOwner) {
-        const calc = dev.length >= 16 ? await sha256hex(dev) : '';
-        return out({ owner: false, memories: [], dbg: { hasDh: !!dh, dhLen: (dh || '').length, devLen: dev.length, calcLen: calc.length, dhHead: (dh || '').slice(0, 8), calcHead: calc.slice(0, 8), match: !!dh && calc === dh } }, 200, origin);
-      }
+      if (!isOwner) return out({ owner: false, memories: [] }, 200, origin);
       return out({ owner: true, memories: OWNER_MEMORIES }, 200, origin);
     }
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
