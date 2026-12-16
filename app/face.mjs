@@ -74,18 +74,28 @@ function drawFace(now) {
     // بوز: بيوسع ويضيق مع الكلام
     face.speakPhase += face.speak > 0.02 ? 0.34 : 0.05;
     const mouthOpen = Math.max(0, Math.sin(face.speakPhase) * 0.5 + 0.5) * face.speak;
-    const mw = R * (0.42 + 0.06 * mouthOpen);
-    const mh = R * (0.05 + 0.26 * mouthOpen);
-    const my = cy + R * 0.34;
+    const mw = R * (0.30 + 0.05 * mouthOpen);
+    const mh = R * (0.035 + 0.17 * mouthOpen);
+    const my = cy + R * 0.36;
     ctx.beginPath();
     ctx.ellipse(cx, my, mw / 2, mh, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#04352f';
     ctx.fill();
-    if (mouthOpen > 0.35) {
+    if (mouthOpen > 0.5) {
         ctx.beginPath();
-        ctx.ellipse(cx, my + mh * 0.35, mw * 0.28, mh * 0.4, 0, 0, Math.PI * 2);
-        ctx.fillStyle = '#c8506a';
+        ctx.ellipse(cx, my + mh * 0.4, mw * 0.22, mh * 0.32, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(200,80,106,.85)';
         ctx.fill();
+    }
+    const browLift = R * (0.02 + 0.05 * mouthOpen);
+    ctx.strokeStyle = 'rgba(4,53,47,.75)';
+    ctx.lineWidth = R * 0.028;
+    ctx.lineCap = 'round';
+    for (const s2 of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + s2 * eyeDX - eyeR * 0.9, eyeY - eyeR * 1.9 - browLift);
+        ctx.quadraticCurveTo(cx + s2 * eyeDX, eyeY - eyeR * 2.35 - browLift, cx + s2 * eyeDX + eyeR * 0.9, eyeY - eyeR * 1.9 - browLift);
+        ctx.stroke();
     }
 
     // خدود
