@@ -1,7 +1,7 @@
 // شاشة الوش: وش بيعيش (بيرمش وبيحرك بقه وهو بيتكلم)، وزرار كلام واحد، وزرار كاميرا واحد.
 // مفيش حاجة مكتوبة لازم تتقرا. الصوت والسمع نفس مسار التطبيق.
-import { callReplyStream, complete, VISION_PROMPT } from './llm.mjs?v=108';
-import { loadNawah } from './stt-nawah.js?v=108';
+import { callReplyStream, complete, VISION_PROMPT } from './llm.mjs?v=109';
+import { loadNawah } from './stt-nawah.js?v=109';
 
 const WORKER_BASE = 'https://kolahm.mohamed18mansour1998.workers.dev';
 const $ = (s) => document.querySelector(s);

@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=108';
-import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=108';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=108';
-import { readSpreadsheet } from './sheet/index.js?v=108';
-import { buildXlsx } from './sheet/write.js?v=108';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=109';
+import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=109';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=109';
+import { readSpreadsheet } from './sheet/index.js?v=109';
+import { buildXlsx } from './sheet/write.js?v=109';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -1297,7 +1297,6 @@ function downloadSheetCsv() {
 // مفيش أي معلومة شخصية عنه مكتوبة في الملفات العمومية دي.
 const OWNER_LINE_RE = /^(اسمه |مهندس دواجن|أدار مزارع|وحالياً بيدير|شروطه في الشغل|بيدور على شغل)/;
 async function loadOwnerProfile() {
-    if (store.get('ownerAsked', false)) return;
     let res = null;
     try {
         const r = await fetch(WORKER_BASE + '/profile', {
@@ -2050,7 +2049,7 @@ $('#lockForgot').onclick = lockForgot;
 $('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 $('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 lockBoot();
-setTimeout(function () { loadOwnerProfile(); store.set('seen', true); }, 1200);
+setTimeout(function () { store.set('seen', true); }, 1200);
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -2101,7 +2100,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=108'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=109'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
