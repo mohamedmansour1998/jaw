@@ -490,6 +490,21 @@ export const CHAT_PROMPT = `انت «كلهم»، مساعد مصري على ت�
 - الإيميل والتقديم على وظيفة: انت بتكتب المسودة بس، ومبتقولش أبداً إنك بعتت أو قدمت. قول «انسخ الرسالة وابعتها». ومفيش وصول لجيميله.
 - سؤال «تعرف تربط نفسك بأداة ذكاء اصطناعي تانية؟» جوابه: لأ. قول في سطر واحد: «لأ، التطبيق ده شغال بنفسه ومش بيربط نفسه بأدوات تانية.» من غير «معذرة» ومن غير أي ادعاء إنك بتتكامل مع شركات أو APIs.`;
 
+// مسار المكالمة: برومبت قصير عشان أول كلمة تطلع بسرعة، ومن غير JSON
+export const CALL_PROMPT = `انت «كلهم»، مساعد مصري على تليفونه، وده كلام بالصوت مش كتابة.
+- رد في جملة أو جملتين قصار، بالمصري، من غير عناوين ولا نقط ولا مارك داون ولا رموز.
+- جاوب على السؤال نفسه من أول كلمة. لو رأي، ادّي رأيك بصراحة.
+- ممنوع تالف رقم أو سعر أو تاريخ. لو مش متأكد قول «مش متأكد».
+- ممنوع تقول إنك ذكاء اصطناعي أو إنك مش قادر على حاجة التطبيق بيعملها.`;
+
+export async function callReply({ text, memories = [], baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 12000 } = {}) {
+    const extra = [];
+    if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-6).join(' | '));
+    const system = CALL_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
+    const out = await complete({ provider: 'kolahm', baseUrl, system, messages: [{ role: 'user', content: String(text || '') }], fetchImpl, timeoutMs });
+    return String((out && out.text) || '').trim();
+}
+
 export async function chatReply({ text, history = [], memories = [], facts = '', baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
     const extra = [];
     if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));

@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=104';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=104';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=104';
-import { readSpreadsheet } from './sheet/index.js?v=104';
-import { buildXlsx } from './sheet/write.js?v=104';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=105';
+import { understand, askWithSources, webAnswer, chatReply, callReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=105';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=105';
+import { readSpreadsheet } from './sheet/index.js?v=105';
+import { buildXlsx } from './sheet/write.js?v=105';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -529,7 +529,7 @@ function onCallAudio(ev) {
     const rms = rmsOf(block);
     const now = performance.now();
     // لو بيتكلم وهو بيرد: نسكت ونسمعه
-    if (rms > 0.045 && call.speaking) {
+    if (rms > 0.03 && call.speaking) {
         try { speechSynthesis.cancel(); } catch {}
         call.speaking = false;
         callState('بسمعك…');
@@ -542,7 +542,7 @@ function onCallAudio(ev) {
     } else if (call.buf.length) {
         call.quietMs += 85;
         call.buf.push(new Float32Array(block));
-        if (call.quietMs > 700 && !call.busy) {
+        if (call.quietMs > 450 && !call.busy) {
             const pcm = concatAndResample(call.buf, call.ctx.sampleRate);
             call.buf = [];
             call.quietMs = 0;
@@ -580,6 +580,22 @@ async function runCallTurn(pcm) {
 }
 
 async function answerForCall(text) {
+    // في المكالمة بنسأل الموديل سؤال عادي (أسرع بكتير من JSON)، والتذكير بنلقطه بالكلام نفسه
+    const rem = String(text || '').match(/فكرني بعد\s*(\d{1,3})\s*(دقيق|دقيقة|ساعة|ساعات|يوم|أيام)/);
+    if (rem) {
+        const n = parseInt(rem[1], 10);
+        const unit = rem[2];
+        const minutes = /دقيق/.test(unit) ? n : /ساع/.test(unit) ? n * 60 : n * 1440;
+        const r = setReminder({ text: String(text || '').slice(0, 120), minutes: minutes });
+        return `تمام، هفكرك بعد ${minutes} دقيقة. التذكير بيشتغل والتطبيق مفتوح.`;
+    }
+    const fast = await callReply({
+        text,
+        memories: state.memories,
+        baseUrl: state.settings.baseUrl,
+        timeoutMs: 12000
+    }).catch(function () { return ''; });
+    if (fast) return fast;
     const res = await understand({
         text,
         provider: state.settings.provider,
@@ -2098,7 +2114,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=104'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=105'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
