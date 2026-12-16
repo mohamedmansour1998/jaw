@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=100';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=100';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=100';
-import { readSpreadsheet } from './sheet/index.js?v=100';
-import { buildXlsx } from './sheet/write.js?v=100';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=101';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=101';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=101';
+import { readSpreadsheet } from './sheet/index.js?v=101';
+import { buildXlsx } from './sheet/write.js?v=101';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -69,7 +69,7 @@ async function lockBoot() {
         const local = store.get('lockCode', '');
         if (local) {
             const v = await lockApi('verify', { code: local }).catch(function () { return {}; });
-            if (v && v.ok) { lockShow(false); return; }
+            if (v && v.ok) { lockShow(false); ownerGate(); return; }
             store.set('lockCode', '');
         }
         lockMode = 'unlock';
@@ -79,6 +79,7 @@ async function lockBoot() {
     }
     // السيرفر مش راضي يرد: منقفلش قدامه بالكامل، بس بنقوله
     lockShow(false);
+    ownerGate();
 }
 async function lockSubmit() {
     const a = String($('#lockCode').value || '').trim();
@@ -88,7 +89,7 @@ async function lockSubmit() {
         const b = String($('#lockCode2').value || '').trim();
         if (a !== b) { lockError('الكودين مش زي بعض.'); return; }
         const r = await lockApi('setup', { code: a });
-        if (r.ok) { store.set('lockCode', a); lockShow(false); return; }
+        if (r.ok) { store.set('lockCode', a); lockShow(false); ownerGate(); return; }
         if (r.error === 'exists') { lockMode = 'unlock'; lockSetupMode(false); lockError('فيه كود متسجل بالفعل. اكتبه.'); return; }
         lockError('مش عارف أحفظ الكود دلوقتي. جرّب تاني.');
         return;
@@ -102,7 +103,7 @@ async function lockSubmit() {
         return;
     }
     const v = await lockApi('verify', { code: a });
-    if (v.ok) { store.set('lockCode', a); lockShow(false); return; }
+    if (v.ok) { store.set('lockCode', a); lockShow(false); ownerGate(); return; }
     lockError('الكود مش صح.');
 }
 async function lockForgot() {
@@ -1245,13 +1246,58 @@ function downloadSheetCsv() {
 // الأساس اللي بيفضل: خبرته وشروطه في الشغل — مرة واحدة، وبيظهر في الإعدادات وبيتقدر يتمسح
 function seedBaseFacts() {
     if (store.get('seeded', false)) return;
+    if (!store.get('owner', false)) return;
     const base = [
+        'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
         'بيدور على شغل في مصر أو الخليج'
     ];
     for (const line of base) if (!state.memories.includes(line)) state.memories.push(line);
     store.set('memories', state.memories);
     store.set('seeded', true);
     paintMemories();
+}
+function fixSeededFacts() {
+    if (i < 0) return;
+    state.memories.splice(i, 1,
+        'مهندس دواجن، خبرة حوالي ٤ سنين في أمهات هبرد (broiler breeders)',
+    store.set('memories', state.memories);
+    try { paintMemories(); } catch (e) {}
+}
+function ownerGate() {
+    if (store.get('ownerAsked', false)) return;
+    const d = document.createElement('div');
+    d.className = 'card';
+    const q = document.createElement('div');
+    q.textContent = 'قبل ما نبدأ: الذاكرة على الجهاز ده لوحده. انت مين؟';
+    q.style.marginBottom = '10px';
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.gap = '8px';
+    row.style.flexWrap = 'wrap';
+    const yes = document.createElement('button');
+    yes.className = 'btn';
+    yes.textContent = 'أنا محمد';
+    const no = document.createElement('button');
+    no.className = 'btn';
+    no.textContent = 'أنا حد تاني';
+    yes.onclick = function () {
+        store.set('ownerAsked', true);
+        store.set('owner', true);
+        d.remove();
+        seedBaseFacts();
+        bubble('تمام. اللي أعرفه عنك محفوظ، وأي رقم جديد هجيبه منك أنت.', 'card');
+    };
+    no.onclick = function () {
+        store.set('ownerAsked', true);
+        store.set('owner', false);
+        store.set('seeded', true);
+        d.remove();
+        bubble('أهلا. ذاكرتي على الجهاز ده فاضية، قولي اسمك وبتشتغل في ايه وأنا هحفظهم.', 'card');
+    };
+    row.append(yes, no);
+    d.append(q, row);
+    $('#log').appendChild(d);
+    $('#log').scrollTop = $('#log').scrollHeight;
 }
 function addMemories(list) {
     if (!Array.isArray(list) || !list.length) return 0;
@@ -1986,7 +2032,7 @@ $('#lockForgot').onclick = lockForgot;
 $('#lockCode').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 $('#lockCode2').addEventListener('keydown', function (e) { if (e.key === 'Enter') lockSubmit(); });
 lockBoot();
-setTimeout(function () { seedBaseFacts(); store.set('seen', true); }, 1200);
+setTimeout(function () { fixSeededFacts(); if (store.get('owner', false)) seedBaseFacts(); store.set('seen', true); }, 1200);
 $('#hangUp').onclick = () => stopCall();
 $('#mic').onclick = async () => {
     if (state.busy) return;
@@ -2037,7 +2083,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=100'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=101'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
@@ -2121,7 +2167,7 @@ async function linkAnswer(text, url) {
     let parts = String(reply).split(/---\s*إيميل\s*---/);
     if (isJob && !(parts[1] && parts[1].trim())) {
         const mail = await chatReply({
-            text: 'اكتب إيميل تقديم قصير (٤ سطور) بالمصري، جاهز يتبعت، عن الوظيفة دي: ' + (j.title || '') + ' | ومحتواه: ' + String(parts[0]).slice(0, 600) + ' | المستخدم: ' + (factsBlock() || '') + ' | اكتب اسمه في آخر الإيميل لو معروف من اللي فاكره، وممنوع أي سؤال أو شرح، الإيميل بس.',
+            text: 'اكتب إيميل تقديم قصير (٤ سطور) بالمصري، جاهز يتبعت، عن الوظيفة دي: ' + (j.title || '') + ' | ومحتواه: ' + String(parts[0]).slice(0, 600) + ' | المستخدم: ' + (factsBlock() || '') + ' | اكتب اسمه في آخر الإيميل لو معروف من اللي فاكره، وممنوع أي رقم عن خبرته أو مزارعه أو مرتبه مش موجود في اللي فاكره، وممنوع أي سؤال أو شرح، الإيميل بس.',
             history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000
         }).catch(function () { return ''; });
         if (mail && String(mail).trim()) parts = [parts[0], String(mail)];
