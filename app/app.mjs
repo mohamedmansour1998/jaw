@@ -1,10 +1,10 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
-import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=103';
-import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=103';
-import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=103';
-import { readSpreadsheet } from './sheet/index.js?v=103';
-import { buildXlsx } from './sheet/write.js?v=103';
+import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=104';
+import { understand, askWithSources, webAnswer, chatReply, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=104';
+import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=104';
+import { readSpreadsheet } from './sheet/index.js?v=104';
+import { buildXlsx } from './sheet/write.js?v=104';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -648,7 +648,22 @@ function paintPersona() {
     const hello = $('#hello');
     const ht = hello && hello.querySelector('.t');
     if (ht && !ht.textContent) ht.textContent = stamp();
-    if (hello) hello.textContent = `أهلًا. أنا ${name || 'كلهم'}. اضغط الزرار الكبير واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.`;
+    if (hello) {
+        let known = '';
+        for (const m of (state.memories || [])) {
+            const mm = String(m).match(/^اسمه\s+(.+)$/);
+            if (mm) { known = mm[1].trim(); break; }
+        }
+        hello.innerHTML = '';
+        const sp = document.createElement('span');
+        sp.textContent = known
+            ? 'أهلًا يا ' + known + '. أنا ' + (name || 'كلهم') + '. اضغط الزرار الكبير واتكلم بالمصري.'
+            : 'أهلًا. أنا ' + (name || 'كلهم') + '. اضغط الزرار الكبير واتكلم بالمصري. أول مرة قولّي اسمك وبتشتغل في إيه، وهفتكرهم بعد كده.';
+        const tt = document.createElement('span');
+        tt.className = 't';
+        tt.textContent = stamp();
+        hello.append(sp, tt);
+    }
 }
 
 // اقتراحات البداية: بتختفي أول ما المستخدم يكتب أو يتكلم
@@ -2083,7 +2098,7 @@ camFile.onchange = async (e) => {
 };
 $('#cam').onclick = () => camFile.click();
 // تعديل صورة: شاشة كاملة في المتصفح، من غير رفع ولا مفتاح
-$('#edit').onclick = () => { location.href = './photo.html?v=103'; };
+$('#edit').onclick = () => { location.href = './photo.html?v=104'; };
 // صوت أو فيديو → كلام: بنطلع الصوت في المتصفح ونبعت الصوت بس
 const trFile = document.createElement('input');
 trFile.type = 'file';
