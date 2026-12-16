@@ -162,9 +162,9 @@ function pickVoice() {
         if (chosen) { arVoice = chosen; return arVoice; }
     }
     const ar = voices.filter((v) => /^ar/i.test(v.lang || ''));
-    // العربي المصري الأول، وبعده أي عربي، وبعده أول صوت متاح
+    // العربي المصري الأول، وبعده أي عربي. لو مفيش عربي خالص منختارش صوت بلغة تانية
     const eg = ar.filter((v) => /ar[-_]EG/i.test(v.lang || ''));
-    arVoice = eg[0] || ar[0] || voices[0] || null;
+    arVoice = eg[0] || ar[0] || null;
     return arVoice;
 }
 // اسم الصوت بيظهر بالعربي: اللهجة على الجهاز، من غير كود لغة ولا اسم إنجليزي
