@@ -619,6 +619,67 @@ export default {
       }
       return out({ error: 'model_failed', diag: diag, ms: Date.now() - t0 }, 502, origin);
     }
+    // مسار المكالمة: بثّ الكلام جملة جملة عشان الصوت يبدأ قبل ما الرد يخلص
+    if (body && body.stream === true && env && env.GEMINI_API_KEY) {
+      const sysS = (messages.filter(function (m) { return m.role === 'system'; })[0] || {}).content || '';
+      const gCont = messages.filter(function (m) { return m.role !== 'system'; }).map(function (m) {
+        return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] };
+      });
+      const bS = { contents: gCont, generationConfig: { maxOutputTokens: 300, temperature: 0.4 } };
+      if (sysS) bS.system_instruction = { parts: [{ text: sysS }] };
+      try {
+        const sr = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:streamGenerateContent?alt=sse', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify(bS),
+          signal: AbortSignal.timeout(20000)
+        });
+        if (sr.ok && sr.body) {
+          const tf = new TransformStream();
+          const wr = tf.writable.getWriter();
+          const enc = new TextEncoder();
+          const pump = (async function () {
+            const rd = sr.body.getReader();
+            const dec = new TextDecoder();
+            let sb = '';
+            try {
+              for (;;) {
+                const chunk = await rd.read();
+                if (chunk.done) break;
+                sb += dec.decode(chunk.value, { stream: true });
+                let nl;
+                while ((nl = sb.indexOf('\n')) >= 0) {
+                  const line = sb.slice(0, nl).trim();
+                  sb = sb.slice(nl + 1);
+                  if (line.indexOf('data:') !== 0) continue;
+                  const raw = line.slice(5).trim();
+                  if (!raw || raw === '[DONE]') continue;
+                  try {
+                    const jj = JSON.parse(raw);
+                    const cand = jj.candidates && jj.candidates[0];
+                    const parts = (cand && cand.content && cand.content.parts) || [];
+                    const tt = parts.map(function (x) { return x && x.text ? x.text : ''; }).join('');
+                    if (tt) await wr.write(enc.encode('data: ' + JSON.stringify({ d: tt }) + '\n\n'));
+                  } catch (e) {}
+                }
+              }
+            } catch (e) {}
+            try { await wr.write(enc.encode('data: [DONE]\n\n')); } catch (e) {}
+            try { await wr.close(); } catch (e) {}
+          })();
+          if (typeof ctx !== 'undefined' && ctx && ctx.waitUntil) ctx.waitUntil(pump);
+          return new Response(tf.readable, {
+            status: 200,
+            headers: {
+              'content-type': 'text/event-stream; charset=utf-8',
+              'cache-control': 'no-store',
+              'access-control-allow-origin': origin,
+              'access-control-allow-headers': 'content-type, x-kolahm-code'
+            }
+          });
+        }
+      } catch (e) {}
+    }
     // 1) Gemini الأول: حصة يومية أوسع بكتير من الحصة المجانية التانية
     if (env && env.GEMINI_API_KEY) {
       const gModels = ['gemini-flash-lite-latest'];
