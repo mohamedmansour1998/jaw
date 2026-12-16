@@ -128,7 +128,8 @@ if (typeof speechSynthesis !== 'undefined') { pickVoice(); speechSynthesis.onvoi
 function speak(text, { append = false, onend = null } = {}) {
     const clean = String(text || '').replace(/https?:\/\/\S+/g, '').replace(/[*_`#]/g, '').replace(/\s+/g, ' ').trim().slice(0, 400);
     if (!clean) { if (onend) onend(); return; }
-    if (typeof speechSynthesis === 'undefined' || !state.voice) { face.speak = 0.55; setTimeout(() => { face.speak = 0; if (onend) onend(); }, 900 + clean.length * 45); return; }
+    const anyVoices = (typeof speechSynthesis !== 'undefined' && (speechSynthesis.getVoices() || []).length > 0);
+    if (typeof speechSynthesis === 'undefined' || !state.voice || !anyVoices) { face.speak = 0.7; setTimeout(() => { face.speak = 0; if (onend) onend(); }, 900 + clean.length * 45); return; }
     try {
         if (!append) speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(clean);
@@ -316,5 +317,6 @@ $('#back').onclick = () => { location.href = './index.html'; };
 
 // للاختبار: تشغيل الوش من غير ميكروفون
 window.__faceTest = (t) => speak(t || 'أهلاً، أنا كلهم. كده صوتي واضح؟');
+window.__faceCam = async () => { try { await startCam(); const f = grabFrame(); return f ? 'ok' : 'noframe'; } catch (e) { return 'err: ' + String(e && e.name || e); } };
 window.__faceState = () => ({ speak: face.speak, listening: face.listening, voice: arVoice ? arVoice.name + ' / ' + arVoice.lang : 'none', voices: (speechSynthesis.getVoices() || []).filter((v) => /^ar/i.test(v.lang)).map((v) => v.name + ' / ' + v.lang) });
 hint('');
