@@ -46,7 +46,9 @@ async function lockApi(act, extra) {
     try { j = await res.json(); } catch (e) {}
     return Object.assign({ status: res.status }, j);
 }
+let lockOpen = true;
 function lockShow(on) {
+    lockOpen = !!on;
     const el = $('#lock');
     if (el) el.hidden = !on;
 }
@@ -77,9 +79,11 @@ async function lockBoot() {
         lockShow(true);
         return;
     }
-    // السيرفر مش راضي يرد: منقفلش قدامه بالكامل، بس بنقوله
-    lockShow(false);
-    loadOwnerProfile();
+    // السيرفر مش راضي يرد: الباب بيفضل مقفول، ومفيش رسالة بتتبعت قبل ما نعرف الحالة
+    lockMode = 'unlock';
+    lockSetupMode(false);
+    lockError('مش قادر أوصل للسيرفر دلوقتي. جرّب تاني.');
+    lockShow(true);
 }
 async function lockSubmit() {
     const a = String($('#lockCode').value || '').trim();
@@ -102,8 +106,9 @@ async function lockSubmit() {
         lockError('الكود القديم مش صح.');
         return;
     }
-    const v = await lockApi('verify', { code: a });
+    const v = await lockApi('verify', { code: a }).catch(function () { return {}; });
     if (v.ok) { store.set('lockCode', a); lockShow(false); loadOwnerProfile(); return; }
+    if (!v.status) { lockBoot(); return; }
     lockError('الكود مش صح.');
 }
 async function lockForgot() {
@@ -1499,6 +1504,7 @@ function showDraftCard(v0) {
 // ---------- المسار الأساسي ----------
 async function handleText(text, { spoke = false } = {}) {
     if (!text || state.busy) return;
+    if (lockOpen) { lockShow(true); return; }
     // المسودة اللي على الشاشة بتتعدّل في الدور اللي بعده بس
     const draftPending = !!state.pendingDraft;
     const prevDraft = state.pendingDraft || '';
