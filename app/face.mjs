@@ -171,6 +171,38 @@ async function ensureStt() {
     state.stt = await loadNawah({ ort, baseUrl: base, onProgress: () => {} });
     return state.stt;
 }
+// الصوت بيروح للسيرفر يتحول كلام في أقل من نص ثانية، وموديل الجهاز بقى احتياطي
+function pcmToWav(pcm, rate) {
+    const n = pcm.length;
+    const buf = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(buf);
+    const wr = function (o, s) { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+    wr(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    wr(36, 'data'); v.setUint32(40, n * 2, true);
+    let o = 44;
+    for (let i = 0; i < n; i++) {
+        const s = Math.max(-1, Math.min(1, pcm[i]));
+        v.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        o += 2;
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+}
+async function transcribeServer(pcm) {
+    try {
+        const r = await fetch(WORKER_BASE + '/transcribe', {
+            method: 'POST',
+            headers: { 'content-type': 'audio/wav' },
+            body: pcmToWav(pcm, 16000)
+        });
+        if (!r.ok) return '';
+        const j = await r.json().catch(function () { return {}; });
+        return String((j && j.text) || '').trim();
+    } catch (e) { return ''; }
+}
+
 function rmsOf(b) { let s = 0; for (let i = 0; i < b.length; i++) s += b[i] * b[i]; return Math.sqrt(s / b.length); }
 function onAudio(ev) {
     if (!rec.on) return;
@@ -286,8 +318,10 @@ async function turn(pcm) {
     state.busy = true;
     hint('بفهم…');
     try {
-        const r = await state.stt.transcribe(pcm);
-        const said = String((r && r.text) || '').trim();
+        let said = await transcribeServer(pcm);
+        if (!said && state.stt) {
+            try { const r = await state.stt.transcribe(pcm); said = String((r && r.text) || '').trim(); } catch (e) {}
+        }
         if (!said) { state.busy = false; hint('مسمعتش حاجة، جرّب تاني'); return; }
         hint('برد…');
         if (frame) {
