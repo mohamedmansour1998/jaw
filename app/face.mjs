@@ -27,7 +27,7 @@ window.fetch = function (u, o) {
 // ---------- الوش ----------
 const cv = $('#face');
 const ctx = cv.getContext('2d');
-const face = { blinkAt: performance.now() + 2200, blink: 0, speak: 0, speakPhase: 0, listening: false, look: 0 };
+const face = { blinkAt: performance.now() + 2200, blink: 0, speak: 0, speakPhase: 0, listening: false, look: 0, level: 0 };
 function hint(t) { const el = $('#hint'); if (el) el.textContent = t || ''; }
 
 function drawFace(now) {
@@ -71,10 +71,11 @@ function drawFace(now) {
         }
     }
 
-    // بوز: بيوسع ويضيق مع الكلام
+    // بوز: بيوسع ويضيق مع الكلام، وبيتنفس مع صوت صاحبه وهو بيتكلم
     face.speakPhase += face.speak > 0.02 ? 0.34 : 0.05;
     const wave = Math.sin(face.speakPhase) * 0.5 + 0.5;
-    const mouthOpen = face.speak * (0.35 + 0.65 * wave);
+    const listenAmp = face.listening ? face.level : 0;
+    const mouthOpen = Math.max(face.speak * (0.35 + 0.65 * wave), listenAmp * 0.6);
     const mw = R * (0.30 + 0.05 * mouthOpen);
     const mh = R * (0.035 + 0.17 * mouthOpen);
     const my = cy + R * 0.36;
@@ -112,10 +113,11 @@ function drawFace(now) {
     // حلقة الاستماع
     if (face.listening) {
         const p = (now % 1600) / 1600;
+        const lv = Math.max(0, Math.min(1, face.level));
         ctx.beginPath();
-        ctx.arc(cx, cy, R * (1.08 + p * 0.16), 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(37,211,102,' + (0.45 * (1 - p)).toFixed(3) + ')';
-        ctx.lineWidth = 10;
+        ctx.arc(cx, cy, R * (1.08 + p * 0.10 + lv * 0.10), 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(37,211,102,' + (0.30 + 0.45 * lv).toFixed(3) + ')';
+        ctx.lineWidth = 8 + 8 * lv;
         ctx.stroke();
     }
 }
@@ -174,6 +176,7 @@ function onAudio(ev) {
     if (!rec.on) return;
     const block = ev.inputBuffer.getChannelData(0);
     const rms = rmsOf(block);
+    face.level = face.level * 0.65 + Math.min(1, rms * 9) * 0.35;
     if (rms > 0.03 && face.speak > 0.1) {
         try { speechSynthesis.cancel(); } catch (e) {}
         face.speak = 0;
@@ -233,6 +236,7 @@ async function startListen() {
 function stopListen() {
     rec.on = false;
     face.listening = false;
+    face.level = 0;
     $('#talk').classList.remove('on');
     $('#rec').classList.remove('on');
     try { if (rec.node) rec.node.disconnect(); } catch (e) {}
