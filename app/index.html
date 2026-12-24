@@ -57,6 +57,7 @@ button.alt{background:#8a7a70;color:#fff;border:0;border-radius:14px;padding:14p
 #call.listening .callWave span{background:#7be0c9}
 #hangUp{width:76px;height:76px;border-radius:50%;border:0;background:#d93025;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 24px #0006}
 #callHint{font-size:13px;opacity:.7;text-align:center;max-width:300px}
+#callSay{position:absolute;left:18px;right:18px;bottom:104px;text-align:center;font-size:15px;line-height:1.6;color:#e8fbf3;opacity:.95;max-height:32vh;overflow:auto}
 #updateBar{position:fixed;left:0;right:0;top:0;z-index:20;background:#075e54;color:#fff;display:flex;gap:10px;align-items:center;justify-content:center;padding:10px;font-size:15px}
 #chips{display:flex;flex-wrap:wrap;gap:8px;align-self:flex-start;max-width:88%;padding:2px 2px 6px}
 #chips button{border:1px solid var(--acc);background:#fff;color:var(--acc2);border-radius:16px;padding:9px 13px;font-size:15px;font-family:inherit;cursor:pointer}
@@ -136,6 +137,7 @@ a{color:var(--acc2)}
   <button id="hangUp" aria-label="اقفل المكالمة">
     <svg viewBox="0 0 24 24" width="34" height="34" fill="#fff"><path d="M12 9c-1.6 0-3.2.3-4.7.8v3.1c0 .5-.3 1-.8 1.2-1 .5-2 1.1-2.8 1.9-.2.2-.5.3-.8.3s-.6-.1-.8-.3L.4 14.3c-.2-.2-.4-.5-.4-.8s.2-.6.4-.8C4 8.8 7.8 7 12 7s8 1.8 11.6 5.7c.2.2.4.5.4.8s-.2.6-.4.8l-1.7 1.7c-.2.2-.5.3-.8.3s-.6-.1-.8-.3c-.8-.8-1.8-1.4-2.8-1.9-.5-.2-.8-.7-.8-1.2V9.8C15.2 9.3 13.6 9 12 9z"/></svg>
   </button>
+  <div id="callSay"></div>
   <div id="callHint">اتكلم عادي، وأنا هرد عليك. لو قاطعتني هسكت وأسمعك.</div>
 </section>
 <div id="updateBar" hidden><span>فيه نسخة أحدث من التطبيق</span><button id="reloadNow">حدّث</button></div>
@@ -203,6 +205,6 @@ a{color:var(--acc2)}
     <button id="lockForgot" class="alt2" hidden>نسيت الكود؟</button>
   </div>
 </section>
-<script type="module" src="./app.mjs?v=114"></script>
+<script type="module" src="./app.mjs?v=115"></script>
 </body>
 </html>

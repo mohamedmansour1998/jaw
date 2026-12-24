@@ -514,6 +514,8 @@ function stopCall() {
     call.buf = [];
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
     $('#call').hidden = true;
+    const sb = $('#callSay');
+    if (sb) sb.textContent = '';
     callState('بسمعك…');
 }
 
@@ -603,11 +605,15 @@ async function runCallTurn(pcm) {
         }
         if (!said) { call.busy = false; callState('مسمعتش حاجة، قول تاني'); return; }
         bubble(said, 'card me');
+        const sayBox = $('#callSay');
+        if (sayBox) sayBox.textContent = '';
         callState('برد…');
         let open = 0;
         let said0 = false;
         const say = (s) => {
             if (!s) return;
+            const box = $('#callSay');
+            if (box) box.textContent = (box.textContent ? box.textContent + ' ' : '') + String(s).trim();
             open++;
             const appending = said0;
             if (!said0) { said0 = true; call.speaking = true; callState('برد…'); }
