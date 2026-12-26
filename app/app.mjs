@@ -1805,6 +1805,9 @@ async function handleText(text, { spoke = false } = {}) {
                 const lastBot = state.history.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').length > 15; });
                 if (lastBot) askText = 'ده تكملة لكلامنا. آخر حاجة قلتها له: «' + String(lastBot.content).slice(0, 220) + '». سؤاله دلوقتي: ' + text;
             }
+            if (/^(كم|كام|بكام|بكم|بكام ده|السعر|سعره|سعرها)\s*[؟?!.]*$/.test(bare(text))) {
+                askText = 'سؤاله دلوقتي عن السعر بالظبط: «' + text + '». يعني عايز يعرف بكام. رد بالسعر من غير ما تفترض إنه بيسأل عن حاجة تانية زي الكاميرا. ' + askText;
+            }
             const live = streamBubble();
             try { outText = await chatReplyStream({ text: askText, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000, onDelta: function (t) { live.set(t); } }); } catch (e) { outText = ''; }
             if (!outText) {
