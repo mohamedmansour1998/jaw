@@ -1681,6 +1681,19 @@ async function handleText(text, { spoke = false } = {}) {
             paintStarters();
             return;
         }
+        // رد قصير بيكمل الكلام: بيتفسّر على آخر حاجة اتقالت، مش على إنه سؤال جديد
+        if (earlyFollow && !earlySearch) {
+            const lastBot = state.history.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').length > 15; });
+            const ask = lastBot ? ('ده تكملة لكلامنا. آخر حاجة قلتها له: «' + String(lastBot.content).slice(0, 220) + '». سؤاله دلوقتي: ' + text) : text;
+            const ans = await chatReply({ text: ask, history: state.history, memories: state.memories, facts: factsBlock(), baseUrl: state.settings.baseUrl, timeoutMs: 14000 }).catch(function () { return ''; });
+            stopThinking();
+            const line = ans || 'مش فهمت قصدك، وضّحلي أكتر؟';
+            bubble(line);
+            rememberTurn(text, line);
+            state.busy = false;
+            paintStarters();
+            return;
+        }
         // طلب خطة: من السجل اللي عندنا وبسأله هو، من غير ما الموديل يخترع خطوات
         if (/(خطة|خطه|خطط|نظملي|نظم لى)/.test(bare(text)) && !/[؟?]/.test(text)) {
             stopThinking();
