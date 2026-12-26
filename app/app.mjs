@@ -1733,12 +1733,20 @@ async function handleText(text, { spoke = false } = {}) {
         }
         const structured = /(فكرني|فكرنى|ذكرني|ذكرنى|نبهني|نبهنى|اكتب رسالة|اكتب رساله|ابعت|سجل|سجللي|لخصلي|لخص لى|اللي اتسجل|سجلي|اعمل خطة|اعمل خطه|نظملي|نظم لى)/.test(bare(text));
         if (!structured) {
-            const webNeeded = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bare(text));
+            const bt = bare(text);
+            const followUp = bt.split(/\s+/).length <= 3 || /^(ايوه|أيوه|ايوة|تمام|طيب|كم|ليه|ازاي|إزاي|امتى|فين|مين|وبعدين|كمل|احسن|أحسن|ايه|إيه|و|طب)/.test(bt);
+            const explicitSearch = /(دور|ابحث|بحث|اخبار|أخبار|اسعار|أسعار|سعر|بكام|احدث|أحدث|اخر حاجة|آخر حاجة)/.test(bt);
+            const webNeeded = (!followUp || explicitSearch) && /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي|تكلفني|بكام)/.test(bt);
+            let searchQ = text;
+            if (webNeeded) {
+                const prevUser = state.history.slice().reverse().find(function (m) { return m.role === 'user' && String(m.content || '').length > 12 && m.content !== text; });
+                if (prevUser && (followUp || bt.length < 28)) searchQ = String(prevUser.content).slice(0, 160) + ' — ' + text;
+            }
             const deflectRe = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|خارج تخصصي|مش تخصصي|خد بالك من نفسك، ولو تحب نحكي|مش هقول حاجة مش من كلامك|أنا كمبيوتر|انا كمبيوتر|مساعد نصي|كل كلامنا كتابة|شغال لوحدي|معذرة|ما أقدرش|ما اقدرش|نموذج لغوي|أنا برنامج)/;
             let outText = '';
             let searchCtx = '';
             if (webNeeded) {
-                const w = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
+                const w = await webAnswer({ question: searchQ, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
                 if (w.ok) {
                     // نشيل جمل «المصادر مش محددة» من نص البحث نفسه قبل ما نغذيه للموديل
                     searchCtx = String(w.answer || '').split(/(?<=[.!؟])\s+/).filter(function (one) { return !/(المصادر|النتائج|البحث|المصدر)[^.؟]{0,40}(لا تحدد|مش محددة|مش بتحدد|لا تذكر|مذكرتش|مفيش)/.test(one); }).join(' ').trim();
@@ -1750,6 +1758,7 @@ async function handleText(text, { spoke = false } = {}) {
             const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة البحث:\n' + searchCtx + searchRules : '\n\nخلي الرد قصير: من جملتين لأربع. لو وصفة أو خطوات، 4 خطوات بالكتير.');
             try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
             if (!outText && searchCtx) outText = searchCtx;
+            if (outText && /^(المصادر|المصدر|sources?)\s*:/.test(String(outText).trim())) outText = '';
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
             if (outText && /(المصادر لا تحدد|المصادر لا تذكر|المصادر مش محددة|لا تحدد إصدار|المصادر مذكرتش)/.test(outText)) {
                 const pick = await chatReply({ text: text + '\n\nدي نتيجة البحث:\n' + outText + '\n(اختار إجابة واحدة محددة من دول، قول اسمها صريح وبرّرها في جملتين. ممنوع تقول إن المصادر مش محددة أو إن مفيش ترشيح.)', history: [], memories: state.memories, facts: '', baseUrl: state.settings.baseUrl, timeoutMs: 16000 }).catch(function () { return ''; });
