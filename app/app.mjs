@@ -2042,6 +2042,7 @@ async function handleText(text, { spoke = false } = {}) {
         }
     } catch (e) {
         stopThinking();
+        try { console.error('kolahm-turn', (e && (e.stack || e.message)) || String(e)); } catch (x) {}
         bubble('حصلت مشكلة. جرّب تاني.', 'card err');
     }
     state.busy = false;
