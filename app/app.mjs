@@ -223,20 +223,20 @@ function speakable(text) {
         .slice(0, 600);
 }
 // ---------- الصوت: صوت طبيعي من السيرفر الأول، وصوت الجهاز احتياطي ----------
-const cloudVoice = { queue: Promise.resolve(), audio: null, dead: false };
+const cloudVoice = { queue: Promise.resolve(), audio: null, dead: 0 };
 function stopCloudVoice() {
     if (cloudVoice.audio) { try { cloudVoice.audio.pause(); } catch (e) {} cloudVoice.audio = null; }
 }
 function sayCloud(text) {
     const run = cloudVoice.queue.then(function () {
         return new Promise(function (resolve) {
-            if (cloudVoice.dead) { resolve(false); return; }
+            if (cloudVoice.dead && Date.now() < cloudVoice.dead) { resolve(false); return; }
             fetch(WORKER_BASE + '/tts', {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ text: String(text).slice(0, 800) })
             }).then(function (r) {
-                if (!r.ok) { cloudVoice.dead = true; resolve(false); return null; }
+                if (!r.ok) { cloudVoice.dead = Date.now() + 45000; resolve(false); return null; }
                 return r.blob();
             }).then(function (b) {
                 if (!b || !b.size) { resolve(false); return; }
