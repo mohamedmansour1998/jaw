@@ -1655,7 +1655,6 @@ async function handleText(text, { spoke = false } = {}) {
         // سؤال محتاج الدنيا برة: بندور فعلاً، ولو البحث فشل بنقول كده وما بنخترعش
         const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي)/.test(bare(text));
         if (webWanted && !/^(ازيك|عامل ايه|صباح|مساء)/.test(bare(text))) {
-            thinking.textContent = 'بدور على النت…';
             // البحث له سقف وقت صلب: لو اتأخر، بنرد من الموديل نفسه بدل ما نفضل واقفين
             const w = await Promise.race([
                 webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 }),
@@ -1906,8 +1905,7 @@ async function handleText(text, { spoke = false } = {}) {
             const deflect = /(بره ملعبي|بره مجالي|مش من ايدي|مش من إيدي|ده خارج تخصصي|مش تخصصي|احب اساعدك في ايه من شغلك|أحب أساعدك في إيه من شغلك|خد بالك من نفسك، ولو تحب نحكي في حاجة تانية|مش هقول حاجة مش من كلامك|قولي احب اساعدك في ايه)/.test(bare(outText));
             if (deflect && !/(شغل|أرقام|ارقام|عنبر|دواجن|فراخ)/.test(bare(text))) {
                 // مش رد: بندور على السؤال نفسه، وبعدين نسأل الموديل تاني بصراحة
-                thinking.textContent = 'بدور على النت…';
-                const w2 = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
+                    const w2 = await webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 });
                 stopThinking();
                 if (w2.ok) {
                     outText = w2.answer;
