@@ -1756,7 +1756,12 @@ async function handleText(text, { spoke = false } = {}) {
             }
             const searchRules = '\n\nقواعد الرد لما تكون دي نتيجة البحث:\n- ابدأ بالترشيح أو الإجابة نفسها من أول كلمة. ممنوع تبدأ بجملة عن المصادر أو عن اللي المصادر قالته أو ماقالتهوش.\n- لو البحث فيه كذا موديل أو كذا اختيار، اختار واحد بالاسم وقول ليه في سطر، وبعدين اذكر التانيين في سطر واحد.\n- استخدم الأرقام والأسعار اللي في البحث زي ما هي، ومتخمنش رقم من عندك.\n- خلي الرد قصير: 3 جمل، ولو فيه تفصيل 4 جمل بالكتير.';
             const factsForChat = factsBlock() + (searchCtx ? '\n\nنتيجة البحث:\n' + searchCtx + searchRules : '\n\nخلي الرد قصير: من جملتين لأربع. لو وصفة أو خطوات، 4 خطوات بالكتير.');
-            try { outText = await chatReply({ text: text, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
+            let askText = text;
+            if (followUp) {
+                const lastBot = state.history.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').length > 15; });
+                if (lastBot) askText = 'ده تكملة لكلامنا. آخر حاجة قلتها له: «' + String(lastBot.content).slice(0, 220) + '». سؤاله دلوقتي: ' + text;
+            }
+            try { outText = await chatReply({ text: askText, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
             if (!outText && searchCtx) outText = searchCtx;
             if (outText && /^(المصادر|المصدر|sources?)\s*:/.test(String(outText).trim())) outText = '';
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
