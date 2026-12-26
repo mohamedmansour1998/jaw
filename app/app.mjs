@@ -1,7 +1,7 @@
 // كلهم: تطبيق التليفون. الكلام بيتفهم على الجهاز (Nawah)، والفهم والردود على موديل مستضاف،
 // والمحلي احتياطي. أي كتابة في ملف بتستنى تأكيد صريح.
 import { loadNawah, modelSize, isModelCached } from './stt-nawah.js?v=110';
-import { understand, askWithSources, webAnswer, chatReply, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=110';
+import { understand, askWithSources, webAnswer, chatReply, chatReplyStream, callReply, callReplyStream, localUnderstand, complete, VISION_PROMPT, PROVIDERS } from './llm.mjs?v=119';
 import { extractWav, transcribeWav, fmtTime } from './audio.mjs?v=110';
 import { readSpreadsheet } from './sheet/index.js?v=110';
 import { buildXlsx } from './sheet/write.js?v=110';
@@ -323,6 +323,32 @@ function bubble(text, cls = 'card') {
     $('#log').scrollTop = $('#log').scrollHeight;
     if (!/\bme\b/.test(cls)) speak(text);
     return d;
+}
+function streamBubble() {
+    const d = document.createElement('div');
+    d.className = 'card';
+    const body = document.createElement('span');
+    const t = document.createElement('span');
+    t.className = 't';
+    t.textContent = stamp();
+    d.append(body, t);
+    $('#log').appendChild(d);
+    let shown = '';
+    return {
+        el: d,
+        set: function (txt) {
+            shown = String(txt || '');
+            body.textContent = shown;
+            $('#log').scrollTop = $('#log').scrollHeight;
+        },
+        finish: function (txt) {
+            const fin = String(txt || shown || '').trim();
+            if (fin) body.textContent = fin;
+            $('#log').scrollTop = $('#log').scrollHeight;
+            if (fin) speak(fin);
+            return fin;
+        }
+    };
 }
 function imageCard(url) {
     const d = document.createElement('div');
@@ -1779,7 +1805,11 @@ async function handleText(text, { spoke = false } = {}) {
                 const lastBot = state.history.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').length > 15; });
                 if (lastBot) askText = 'ده تكملة لكلامنا. آخر حاجة قلتها له: «' + String(lastBot.content).slice(0, 220) + '». سؤاله دلوقتي: ' + text;
             }
-            try { outText = await chatReply({ text: askText, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
+            const live = streamBubble();
+            try { outText = await chatReplyStream({ text: askText, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000, onDelta: function (t) { live.set(t); } }); } catch (e) { outText = ''; }
+            if (!outText) {
+                try { outText = await chatReply({ text: askText, history: state.history, memories: state.memories, facts: factsForChat, baseUrl: state.settings.baseUrl, timeoutMs: 18000 }); } catch (e) { outText = ''; }
+            }
             if (!outText && searchCtx) outText = searchCtx;
             if (outText && /^(المصادر|المصدر|sources?)\s*:/.test(String(outText).trim())) outText = '';
             // لو الرد بيقول «المصادر مش محددة» بدل ما يختار، نخليه يختار
@@ -1814,7 +1844,7 @@ async function handleText(text, { spoke = false } = {}) {
             }
             stopThinking();
             if (!outText) outText = 'مش قادر أجيب إجابة على السؤال ده دلوقتي. جرّب تسألني تاني بعد شوية.';
-            bubble(outText);
+            live.finish(outText);
             if (state.lastSources && state.lastSources.length) { sourcesBlock(state.lastSources); state.lastSources = []; }
             rememberTurn(text, outText);
             state.busy = false;

@@ -559,6 +559,63 @@ export async function callReplyStream({ text, memories = [], onSentence, fetchIm
     }
 }
 
+export async function chatReplyStream({ text, history = [], memories = [], facts = '', baseUrl, onDelta, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
+    const extra = [];
+    if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));
+    if (facts) extra.push('حقايق من التطبيق (استخدمها لو لها لازمة بس): ' + facts);
+    const msgs = (history || []).slice(-12).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') }));
+    const lastAssistant = msgs.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').trim().length > 8; });
+    if (lastAssistant) {
+        extra.push('انت في نص كلام معاه عن موضوع واحد. آخر حاجة انت قلتها: «' + String(lastAssistant.content).slice(0, 280) + '». لو رسالته قصيرة زي «ايوه» أو «كم» أو «ليه» أو «طيب»، اعتبرها تكملة لنفس الموضوع ده، ومتغيّرش الموضوع من نفسك.');
+    }
+    const system = CHAT_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
+    msgs.push({ role: 'user', content: String(text || '') });
+    const base = String(baseUrl || ENDPOINTS.kolahm).replace(/\/+$/, '');
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+    let full = '';
+    try {
+        const res = await fetchImpl(base + '/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ stream: true, messages: [{ role: 'system', content: system }].concat(msgs) }),
+            signal: ctrl ? ctrl.signal : undefined
+        });
+        if (!res || !res.ok || !res.body) return '';
+        const rd = res.body.getReader();
+        const dec = new TextDecoder();
+        let buf = '';
+        let lastPaint = 0;
+        for (;;) {
+            const ch = await rd.read();
+            if (ch.done) break;
+            buf += dec.decode(ch.value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf('\n')) >= 0) {
+                const line = buf.slice(0, nl).trim();
+                buf = buf.slice(nl + 1);
+                if (line.indexOf('data:') !== 0) continue;
+                const raw = line.slice(5).trim();
+                if (!raw || raw === '[DONE]') continue;
+                try {
+                    const j = JSON.parse(raw);
+                    if (j && j.d) {
+                        full += j.d;
+                        const now = Date.now();
+                        if (onDelta && (now - lastPaint > 70)) { lastPaint = now; onDelta(full); }
+                    }
+                } catch (e) {}
+            }
+        }
+        if (onDelta && full) onDelta(full);
+        return String(full || '').trim();
+    } catch (e) {
+        return '';
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 export async function chatReply({ text, history = [], memories = [], facts = '', baseUrl, fetchImpl = globalThis.fetch, timeoutMs = 20000 } = {}) {
     const extra = [];
     if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));
