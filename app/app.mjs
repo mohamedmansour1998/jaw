@@ -1654,10 +1654,15 @@ async function handleText(text, { spoke = false } = {}) {
         }
         // سؤال محتاج الدنيا برة: بندور فعلاً، ولو البحث فشل بنقول كده وما بنخترعش
         const webWanted = /(دور|ابحث|بحث|اخبار|أخبار|اخر حاجة|آخر حاجة|احدث|أحدث|اسعار|أسعار|سعر|في العالم|السوق|2026|2027|2028|2029|2030|2031|2032|2033|2034|2035|رشحلي|رشح لى|ترشحلي|ترشح لى|تنصحني|انصحني|أنصحني|افضل|أفضل|احسن|أحسن|مقارنة|قارنلي)/.test(bare(text));
-        if (webWanted && !/^(ازيك|عامل ايه|صباح|مساء)/.test(bare(text))) {
+        const earlyBt = bare(text);
+        const earlyFollow = earlyBt.split(/\s+/).length <= 3 || /^(ايوه|أيوه|ايوة|تمام|طيب|كم|ليه|ازاي|إزاي|امتى|فين|مين|وبعدين|كمل|احسن|أحسن|ايه|إيه|و|طب)/.test(earlyBt);
+        const earlySearch = /(دور|ابحث|بحث|اخبار|أخبار|اسعار|أسعار|سعر|بكام|احدث|أحدث|اخر حاجة|آخر حاجة)/.test(earlyBt);
+        if (webWanted && (!earlyFollow || earlySearch) && !/^(ازيك|عامل ايه|صباح|مساء)/.test(earlyBt)) {
+            const prevU = state.history.slice().reverse().find(function (m) { return m.role === 'user' && String(m.content || '').length > 12 && m.content !== text; });
+            const wq = (prevU && (earlyFollow || earlyBt.length < 28)) ? (String(prevU.content).slice(0, 160) + ' — ' + text) : text;
             // البحث له سقف وقت صلب: لو اتأخر، بنرد من الموديل نفسه بدل ما نفضل واقفين
             const w = await Promise.race([
-                webAnswer({ question: text, baseUrl: state.settings.baseUrl, timeoutMs: 22000 }),
+                webAnswer({ question: wq, baseUrl: state.settings.baseUrl, timeoutMs: 22000 }),
                 new Promise(function (r) { setTimeout(function () { r({ ok: false, reason: 'slow' }); }, 20000); })
             ]);
             if (w.ok) {
