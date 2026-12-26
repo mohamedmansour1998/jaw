@@ -349,8 +349,7 @@ async function fetchWorkerImage(prompt) {
     return { ok: false, why: why };
 }
 async function imageAnswer(text) {
-    const thinking = bubble('•••', 'card think');
-    const stop = function () { try { thinking.remove(); } catch (e) {} };
+    const stop = function () {};
     let en = '';
     try {
         en = await chatReply({
@@ -487,7 +486,7 @@ function callState(text) { const el = $('#callState'); if (el) el.textContent = 
 
 async function startCall() {
     $('#call').hidden = false;
-    callState('بسمعك…');
+    callState('');
     try {
         call.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
         call.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -516,7 +515,7 @@ function stopCall() {
     $('#call').hidden = true;
     const sb = $('#callSay');
     if (sb) sb.textContent = '';
-    callState('بسمعك…');
+    callState('');
 }
 
 function rmsOf(block) {
@@ -534,13 +533,13 @@ function onCallAudio(ev) {
     if (rms > 0.03 && call.speaking) {
         try { speechSynthesis.cancel(); } catch {}
         call.speaking = false;
-        callState('بسمعك…');
+        callState('');
     }
     if (rms > 0.02) {
         call.voicedMs += 85;
         call.quietMs = 0;
         call.buf.push(new Float32Array(block));
-        callState('بسمعك…');
+        callState('');
     } else if (call.buf.length) {
         call.quietMs += 85;
         call.buf.push(new Float32Array(block));
@@ -598,7 +597,7 @@ function concatAndResample(blocks, rate) {
 async function runCallTurn(pcm) {
     call.busy = true;
     try {
-        callState('بفهم…');
+        callState('');
         let said = await transcribeServer(pcm);
         if (!said && state.stt) {
             try { const r = await state.stt.transcribe(pcm); said = String((r && r.text) || '').trim(); } catch (e) {}
@@ -607,7 +606,7 @@ async function runCallTurn(pcm) {
         bubble(said, 'card me');
         const sayBox = $('#callSay');
         if (sayBox) sayBox.textContent = '';
-        callState('برد…');
+        callState('');
         let open = 0;
         let said0 = false;
         const say = (s) => {
@@ -616,8 +615,8 @@ async function runCallTurn(pcm) {
             if (box) box.textContent = (box.textContent ? box.textContent + ' ' : '') + String(s).trim();
             open++;
             const appending = said0;
-            if (!said0) { said0 = true; call.speaking = true; callState('برد…'); }
-            speak(s, { append: appending, onend: () => { open--; if (open <= 0) { call.speaking = false; callState('بسمعك…'); } } });
+            if (!said0) { said0 = true; call.speaking = true; }
+            speak(s, { append: appending, onend: () => { open--; if (open <= 0) { call.speaking = false; callState(''); } } });
         };
         const streamed = await callReplyStream({
             text: said,
@@ -1545,8 +1544,7 @@ async function handleText(text, { spoke = false } = {}) {
     state.busy = true;
     bubble(text, 'card me');
     // فقاعة نقط تلاتة بس، من غير كلام ومن غير عداد
-    const thinking = bubble('•••', 'card think');
-    const stopThinking = () => { try { thinking.remove(); } catch (e) {} };
+    const stopThinking = () => {};
     try {
         const named = /(?:اسمي|انا اسمي|أنا اسمي)\s+([^\n،,.؟!]{2,40})/.exec(text);
         if (named) {

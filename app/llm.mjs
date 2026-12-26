@@ -563,8 +563,12 @@ export async function chatReply({ text, history = [], memories = [], facts = '',
     const extra = [];
     if (memories && memories.length) extra.push('اللي انت فاكره عنه: ' + memories.slice(-8).join(' | '));
     if (facts) extra.push('حقايق من التطبيق (استخدمها لو لها لازمة بس): ' + facts);
+    const msgs = (history || []).slice(-12).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') }));
+    const lastAssistant = msgs.slice().reverse().find(function (m) { return m.role === 'assistant' && String(m.content || '').trim().length > 8; });
+    if (lastAssistant) {
+        extra.push('انت في نص كلام معاه عن موضوع واحد. آخر حاجة انت قلتها: «' + String(lastAssistant.content).slice(0, 280) + '». لو رسالته قصيرة زي «ايوه» أو «كم» أو «ليه» أو «طيب»، اعتبرها تكملة لنفس الموضوع ده، ومتغيّرش الموضوع من نفسك.');
+    }
     const system = CHAT_PROMPT + (extra.length ? '\n\n' + extra.join('\n') : '');
-    const msgs = (history || []).slice(-8).map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') }));
     msgs.push({ role: 'user', content: String(text || '') });
     const out = await complete({ provider: 'kolahm', baseUrl, system, messages: msgs, fetchImpl, timeoutMs });
     return String((out && out.text) || '').trim();
