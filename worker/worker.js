@@ -180,42 +180,33 @@ export default {
       return out({ owner: true, memories: mem }, 200, origin);
     }
     // صوت → كلام: الصوت بس بيوصل هنا (WAV)، والفيديو عمره ما بيطلع من التليفون
-    // صوت طبيعي: بنجيب صوت مصري حقيقي من خدمة القراءة المجانية، ومفيش مفتاح ولا فلوس
+    // صوت طبيعي من غير مفتاح ولا فلوس: بنجيب الكلام من خدمة القراءة، ونرجعه MP3
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/tts')) {
       let tb = {};
       try { tb = await req.json(); } catch (e) { return out({ error: 'bad_json' }, 400, origin); }
-      const text = String((tb && tb.text) || '').slice(0, 900).trim();
+      const text = String((tb && tb.text) || '').replace(/\s+/g, ' ').trim().slice(0, 900);
       if (!text) return out({ error: 'no_text' }, 400, origin);
-      const voice = String((tb && tb.voice) || 'ar-EG-SalmaNeural').replace(/[^A-Za-z-]/g, '');
-      const rate = String((tb && tb.rate) || '+0%').replace(/[^+\-0-9%]/g, '');
-      const esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
-      const conn = 'wss://speech.platform.bing.com/consumer/speech/synthesize/readaloud/edge/v1?TrustedClientToken=6A5AA1D4EAFF4E9FB37E23D68491D6F4&ConnectionId=' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Date.now()));
+      const lang = String((tb && tb.lang) || 'ar').replace(/[^a-z-]/gi, '') || 'ar';
+      const bits = [];
+      let cur = '';
+      for (const word of text.split(' ')) {
+        if ((cur + ' ' + word).trim().length > 170) { if (cur) bits.push(cur.trim()); cur = word; }
+        else cur = (cur ? cur + ' ' : '') + word;
+      }
+      if (cur.trim()) bits.push(cur.trim());
+      const diag = [];
       const parts = [];
-      const done = await new Promise(function (resolve) {
-        let ws;
-        try { ws = new WebSocket(conn); } catch (e) { resolve('nows'); return; }
-        let settled = false;
-        const finish = function (why) { if (settled) return; settled = true; try { ws.close(); } catch (e) {} resolve(why); };
-        const timer = setTimeout(function () { finish('timeout'); }, 12000);
-        ws.addEventListener('open', function () {
-          ws.send('X-Timestamp:' + new Date().toISOString() + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n' + JSON.stringify({ context: { synthesis: { audio: { metadataoptions: { sentenceBoundaryEnabled: 'false', wordBoundaryEnabled: 'false' }, outputFormat: 'audio-24khz-48kbitrate-mono-mp3' } } } }));
-          const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='ar-EG'><voice name='" + voice + "'><prosody rate='" + rate + "' pitch='+0Hz'>" + esc(text) + '</prosody></voice></speak>';
-          ws.send('X-RequestId:' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : String(Date.now())) + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + new Date().toISOString() + 'Z\r\nPath:ssml\r\n\r\n' + ssml);
-        });
-        ws.addEventListener('message', function (ev) {
-          if (typeof ev.data === 'string') { if (ev.data.indexOf('Path:turn.end') >= 0) { clearTimeout(timer); finish('end'); } return; }
-          try {
-            const buf = new Uint8Array(ev.data);
-            const hlen = (buf[0] << 8) | buf[1];
-            if (buf.length > 2 + hlen) parts.push(buf.slice(2 + hlen));
-          } catch (e) {}
-        });
-        ws.addEventListener('error', function () { clearTimeout(timer); finish('error'); });
-        ws.addEventListener('close', function () { clearTimeout(timer); finish('close'); });
-      });
+      for (const b of bits.slice(0, 6)) {
+        const u = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + lang + '&ttsspeed=1&q=' + encodeURIComponent(b);
+        try {
+          const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36', 'referer': 'https://translate.google.com/' }, signal: AbortSignal.timeout(8000) });
+          if (!r.ok) { diag.push({ s: r.status }); continue; }
+          parts.push(new Uint8Array(await r.arrayBuffer()));
+        } catch (e) { diag.push({ e: String(e).slice(0, 40) }); }
+      }
       let total = 0;
       for (const c of parts) total += c.length;
-      if (!total) return out({ error: 'tts_failed', why: done }, 502, origin);
+      if (!total) return out({ error: 'tts_failed', diag: diag }, 502, origin);
       const all = new Uint8Array(total);
       let o = 0;
       for (const c of parts) { all.set(c, o); o += c.length; }
@@ -223,7 +214,7 @@ export default {
         'content-type': 'audio/mpeg',
         'cache-control': 'no-store',
         'content-length': String(total),
-        'x-kolahm-tts': voice
+        'x-kolahm-tts': 'g-' + lang
       }) });
     }
     if (new URL(req.url).pathname.replace(/\/+$/, '').endsWith('/transcribe')) {
