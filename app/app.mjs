@@ -222,10 +222,47 @@ function speakable(text) {
         .trim()
         .slice(0, 600);
 }
+// ---------- الصوت: صوت طبيعي من السيرفر الأول، وصوت الجهاز احتياطي ----------
+const cloudVoice = { queue: Promise.resolve(), audio: null, dead: false };
+function stopCloudVoice() {
+    if (cloudVoice.audio) { try { cloudVoice.audio.pause(); } catch (e) {} cloudVoice.audio = null; }
+}
+function sayCloud(text) {
+    const run = cloudVoice.queue.then(function () {
+        return new Promise(function (resolve) {
+            if (cloudVoice.dead) { resolve(false); return; }
+            fetch(WORKER_BASE + '/tts', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ text: String(text).slice(0, 800) })
+            }).then(function (r) {
+                if (!r.ok) { cloudVoice.dead = true; resolve(false); return null; }
+                return r.blob();
+            }).then(function (b) {
+                if (!b || !b.size) { resolve(false); return; }
+                const a = new Audio(URL.createObjectURL(b));
+                cloudVoice.audio = a;
+                const fin = function () { cloudVoice.audio = null; resolve(true); };
+                a.onended = fin; a.onerror = fin;
+                a.play().catch(function () { fin(); });
+            }).catch(function () { resolve(false); });
+        });
+    });
+    cloudVoice.queue = run.then(function () {}, function () {});
+    return run;
+}
 function speak(text, { onend = null, append = false } = {}) {
-    if (!state.voice || typeof speechSynthesis === 'undefined') { if (onend) onend(); return; }
+    if (!state.voice) { if (onend) onend(); return; }
     const clean = speakable(text);
     if (!clean) { if (onend) onend(); return; }
+    if (!append) stopCloudVoice();
+    sayCloud(clean).then(function (ok) {
+        if (ok) { if (onend) onend(); return; }
+        deviceSpeak(clean, { onend: onend, append: append });
+    });
+}
+function deviceSpeak(clean, { onend = null, append = false } = {}) {
+    if (typeof speechSynthesis === 'undefined') { if (onend) onend(); return; }
     try {
         if (!append) speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(clean);
@@ -511,6 +548,7 @@ function stopCall() {
     try { if (call.stream) call.stream.getTracks().forEach((t) => t.stop()); } catch {}
     call.node = call.ctx = call.stream = null;
     call.buf = [];
+    stopCloudVoice();
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
     $('#call').hidden = true;
     const sb = $('#callSay');
@@ -532,6 +570,7 @@ function onCallAudio(ev) {
     // لو بيتكلم وهو بيرد: نسكت ونسمعه
     if (rms > 0.03 && call.speaking) {
         try { speechSynthesis.cancel(); } catch {}
+        stopCloudVoice();
         call.speaking = false;
         callState('');
     }
